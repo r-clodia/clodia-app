@@ -3,6 +3,19 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.2.0 · 2026-11-29
+
+- **The permission callback is wired on every Claude session** (clodia-platform#770). This
+  holds whatever the uid and whatever mode the seed declares. `bypassPermissions` never
+  reaches the CLI, and opening a client without the callback raises before any process
+  starts. Only gateway verbs may be pre-approved in `allowed_tools`.
+- **A spawn's environment is built by allowlist**
+  (`orchestrator/server/sdk_runtime/spawn_env_allowlist.json`) for claude, codex and
+  opencode:
+  - nothing else of the orchestrator's environment survives;
+  - `HOME` is the spawn's own directory;
+  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` is always set.
+
 ## 0.1.3 · 2026-11-29
 
 - AGENTS.md: the local workflow excludes GitHub only; package registries and tool

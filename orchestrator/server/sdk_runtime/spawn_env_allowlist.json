@@ -1,0 +1,20 @@
+{
+  "_comment": "The environment a spawn may have (clodia-platform#770, ADR 0001 §7, rule 10). `inherited` and `inherited_prefixes` are the only names copied from the orchestrator's environment; `forced` is always set; `caller_names` and `caller_prefixes` are what the runtimes may add after filtering (provider, OTel, sandbox, runtime config). In phase 2 the app's launch broker re-applies this same file to the env it receives (#764, #752).",
+  "inherited": [
+    "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LANGUAGE", "TZ", "TERM",
+    "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy",
+    "NO_PROXY", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE",
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "PROGRAMDATA"
+  ],
+  "inherited_prefixes": ["LC_"],
+  "forced": {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},
+  "caller_names": [
+    "AGENT_CHAT_ID", "AGENT_KIND", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+    "CLODIA_TOOLS_MCP_URL", "CLODIA_SPAWN_ID", "CLODIA_TOOLS_TOKEN", "CLODIA_REAL_CLI",
+    "XDG_CACHE_HOME", "XDG_DATA_HOME", "npm_config_cache", "TRACEPARENT",
+    "CODEX_HOME", "OPENCODE_PROVIDER_KEY", "OPENCODE_SERVER_USERNAME", "OPENCODE_SERVER_PASSWORD",
+    "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL"
+  ],
+  "caller_prefixes": ["ANTHROPIC_", "CLAUDE_CODE_", "AWS_", "OTEL_", "CLODIA_AGENT_"]
+}

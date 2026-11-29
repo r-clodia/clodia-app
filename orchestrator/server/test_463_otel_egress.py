@@ -58,16 +58,18 @@ class EgressLabelTests(unittest.TestCase):
         self.assertIn("CLODIA_ORCHESTRATOR_SECRET", base)       # the input is not touched
 
     def test_no_label_without_a_spawn_a_secret_or_a_proxy(self) -> None:
+        # Besides the proxy, spawn_env always sets the FORCED variables (#770).
+        forced = dict(child_env.FORCED)
         base = {"HTTPS_PROXY": "http://egress-proxy:8888"}
         with patch.dict(os.environ, {"CLODIA_ORCHESTRATOR_SECRET": ""}):
-            self.assertEqual(child_env.spawn_env(base, "clodia-1"), base)
+            self.assertEqual(child_env.spawn_env(base, "clodia-1"), {**base, **forced})
         with patch.dict(os.environ, {"CLODIA_ORCHESTRATOR_SECRET": "s"}):
-            self.assertEqual(child_env.spawn_env(base, None), base)
+            self.assertEqual(child_env.spawn_env(base, None), {**base, **forced})
             self.assertEqual(child_env.spawn_env({"HTTPS_PROXY": ""}, "clodia-1"),
-                             {"HTTPS_PROXY": ""})
+                             {"HTTPS_PROXY": "", **forced})
             # credentials the operator put there are the operator's
             own = {"HTTPS_PROXY": "http://ops:pw@corp-proxy:3128"}
-            self.assertEqual(child_env.spawn_env(own, "clodia-1"), own)
+            self.assertEqual(child_env.spawn_env(own, "clodia-1"), {**own, **forced})
 
 
 class EveryRuntimeUsesTheSpawnEnvTests(unittest.TestCase):
@@ -75,9 +77,9 @@ class EveryRuntimeUsesTheSpawnEnvTests(unittest.TestCase):
 
     def test_the_three_runtimes(self) -> None:
         src = (Path(__file__).parent / "sdk_runtime" / "session.py").read_text(encoding="utf-8")
-        self.assertIn("child_env = spawn_env(child_env,", src)            # claude
-        self.assertIn('env = spawn_env({**_inherited_spawn_env(), "CODEX_HOME"', src)  # codex
-        self.assertIn("env = spawn_env(_inherited_spawn_env(),", src)                  # opencode
+        self.assertIn("child_env = spawn_env(os.environ,", src)                        # claude
+        self.assertIn("env = spawn_env(os.environ, _execution_id(self._spawn)", src)   # codex
+        self.assertIn('env = spawn_env(os.environ, _execution_id(getattr(self, "_spawn"', src)  # opencode
         self.assertNotIn("env = {**os.environ}", src)
         self.assertNotIn('env = {**os.environ, "CODEX_HOME"', src)
 

@@ -556,6 +556,12 @@ class AgentSpec(BaseModel):
     #: assenza. Il giorno in cui il ripiego diventasse restrittivo, questo campo
     #: diventerebbe un'estensione e andrebbe custodito come `gated_tools` (copia
     #: nella config del gateway, dove l'agente non scrive).
+    #:
+    #: Since clodia-platform#770 the CLI never receives `bypassPermissions`:
+    #: every session runs with the permission callback, and `bypassPermissions`
+    #: here means "allow everything not denied", enforced by that callback (file
+    #: deny list, consent tools, `Bash(...)` denials). The CLI gets `default`.
+    #: The other three values reach the CLI as written, still with the callback.
     permission_mode: Optional[
         Literal["default", "acceptEdits", "plan", "bypassPermissions"]] = None
     #: Verbi del GATEWAY che Claude Code deve considerare già autorizzati

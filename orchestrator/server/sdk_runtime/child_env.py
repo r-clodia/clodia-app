@@ -1,6 +1,17 @@
 """The environment a spawn's runtime process starts with — the same rules for
 claude, codex and opencode (clodia-platform#471, #463).
 
+## A spawn starts from an allowlist, not from the orchestrator's env (#770)
+
+Natively the orchestrator runs with the person's whole login environment, so
+"copy it and remove what we know is secret" is no longer safe. A spawn now
+gets only the names in `spawn_env_allowlist.json` (`inherited`, plus the
+`LC_*` locale variables), its own `HOME`, and `forced`. Everything a runtime
+needs beyond that (provider credential, OTel, sandbox, runtime config) the
+caller adds afterwards, and only names the same file lists as
+`caller_names`/`caller_prefixes`. In phase 2 the app's launch broker re-applies
+the file, so a compromised orchestrator cannot widen a spawn's env.
+
 ## Orchestrator-only secrets never reach a spawn (#471)
 
 `CLODIA_ORCHESTRATOR_SECRET` is the bootstrap key of the gateway's minting:
@@ -27,8 +38,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
+import sys
+from pathlib import Path
 from typing import Mapping
 from urllib.parse import quote, urlsplit, urlunsplit
 
@@ -37,6 +51,22 @@ ORCHESTRATOR_ONLY = ("CLODIA_ORCHESTRATOR_SECRET", "GIT_TOKEN")
 #: The variables cooperative clients read for their proxy, both spellings.
 PROXY_VARS = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY",
               "https_proxy", "http_proxy", "all_proxy")
+
+#: The allowlist (#770). Loaded once; a missing or malformed file is an import
+#: error, never an empty list that would quietly pass everything or nothing.
+ALLOWLIST_FILE = Path(__file__).with_name("spawn_env_allowlist.json")
+_ALLOW = json.loads(ALLOWLIST_FILE.read_text(encoding="utf-8"))
+INHERITED: tuple[str, ...] = tuple(_ALLOW["inherited"])
+INHERITED_PREFIXES: tuple[str, ...] = tuple(_ALLOW["inherited_prefixes"])
+FORCED: dict[str, str] = dict(_ALLOW["forced"])
+CALLER_NAMES: frozenset[str] = frozenset(_ALLOW["caller_names"])
+CALLER_PREFIXES: tuple[str, ...] = tuple(_ALLOW["caller_prefixes"])
+
+
+def caller_may_add(name: str) -> bool:
+    """`name` is one a runtime may add to a spawn's env after `spawn_env`."""
+    return name in CALLER_NAMES or name.startswith(CALLER_PREFIXES) or name in FORCED
+
 
 _SPAWN_LABEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
 _EGRESS_DOMAIN = b"clodia-egress-attribution/v1|"
@@ -66,18 +96,34 @@ def label_proxy_url(url: str, spawn: str, tag: str) -> str:
     return urlunsplit((u.scheme, netloc, u.path, u.query, u.fragment))
 
 
-def spawn_env(base: Mapping[str, str], spawn: str | None) -> dict[str, str]:
-    """A copy of `base` fit for a spawn: without orchestrator-only secrets and
-    the agent-server's own Langfuse keys (#471),
-    without the runtimes' OTel content-capture switches (`otel_export`), and
-    with its proxy variables labelled with the spawn (when there is a proxy, a
-    spawn and a secret to sign with)."""
+def spawn_env(base: Mapping[str, str], spawn: str | None, *,
+              home: str | None = None) -> dict[str, str]:
+    """The env a spawn's runtime starts with, built from `base` by allowlist.
+
+    Only `INHERITED` names and `INHERITED_PREFIXES` survive from `base`; the
+    runtimes' OTel content-capture switches are stripped (`otel_export`); proxy
+    variables are labelled with the spawn when there is a proxy, a spawn and a
+    secret to sign with (#463); `HOME` (and its Windows equivalents) is the
+    spawn's own directory when given; `FORCED` is applied last. The caller adds
+    the provider, OTel and runtime variables afterwards (`caller_may_add`).
+    """
     from ..otel_export import strip_content_flags
-    env = strip_content_flags({k: v for k, v in base.items()
-                               if k not in ORCHESTRATOR_ONLY and not k.startswith("LANGFUSE_")})
+    env = {k: v for k, v in base.items() if k in INHERITED or k.startswith(INHERITED_PREFIXES)}
+    env = strip_content_flags(env)
     tag = egress_tag(spawn)
     if tag:
         for var in PROXY_VARS:
             if env.get(var):
                 env[var] = label_proxy_url(env[var], spawn, tag)
+    if home:
+        env["HOME"] = home
+        if sys.platform == "win32":
+            env["USERPROFILE"] = home
+            env["APPDATA"] = os.path.join(home, "AppData", "Roaming")
+            env["LOCALAPPDATA"] = os.path.join(home, "AppData", "Local")
+    env.update(FORCED)
+    leaked = [k for k in ORCHESTRATOR_ONLY if k in env] + [k for k in env if k.startswith("LANGFUSE_")]
+    if leaked:
+        # Impossible by construction; guards future edits to INHERITED.
+        raise RuntimeError(f"orchestrator-only variables in a spawn env: {sorted(leaked)}")
     return env

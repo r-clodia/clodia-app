@@ -547,10 +547,15 @@ KIND_AUTO_INTRO = {
 }
 DEFAULT_KIND = "clodia"
 
-# Callback usato come sostituto di bypassPermissions quando il processo
-# gira come root (Docker): il CLI rifiuta --dangerously-skip-permissions
-# con uid=0. Con can_use_tool il gate di permesso è gestito lato SDK
-# senza passare il flag incriminato al subprocess.
+# The permission callback is wired on EVERY Claude session, whatever the uid
+# and whatever mode the seed declares (clodia-platform#770). It used to be
+# wired only as a stand-in for bypassPermissions when the agent-server ran as
+# root (the CLI refuses --dangerously-skip-permissions with uid=0); natively
+# the orchestrator is never root, and that path sent `bypassPermissions` to the
+# CLI with no callback at all, dropping the file deny list (#665), the consent
+# tools (#570) and the `Bash(...)` denials. `bypassPermissions` in a seed now
+# means "allow everything not denied", enforced by this callback; the CLI
+# itself never receives it (`_assert_permission_wiring`).
 #
 # ⚠️ E il callback BATTE `disallowed_tools`. Misurato il 12 ago 2026: clodia ha
 # eseguito una ricerca web in un canale mentre `WebSearch` era nella sua lista
@@ -708,14 +713,54 @@ def _permission_gate(disallowed: list[str] | None, chat_id: str = "",
     return _gate
 
 
-async def _allow_all(
-    tool_name: str,
-    tool_input: dict,
-    ctx: ToolPermissionContext,
-) -> PermissionResultAllow:
-    return PermissionResultAllow()
+#: Permission modes the CLI may receive. `bypassPermissions` is not one of them:
+#: a seed that declares it gets `default` plus the callback (#770).
+_CLI_PERMISSION_MODES = frozenset({"default", "acceptEdits", "plan"})
 
-_IS_ROOT = (os.getuid() == 0)
+
+def _cli_permission_mode(declared: Optional[str]) -> str:
+    """What the CLI receives for the mode a seed declares (#770)."""
+    return declared if declared in _CLI_PERMISSION_MODES else "default"
+
+
+def _assert_permission_wiring(opts_kwargs: dict) -> None:
+    """Refuse to open a Claude client without the permission callback (#770).
+
+    Raised before `ClaudeAgentOptions` exists, so no CLI process starts: a
+    session without the callback runs every native tool unchecked, and that
+    must be a failure to start, not a quieter session."""
+    if not callable(opts_kwargs.get("can_use_tool")):
+        raise RuntimeError("permission callback not wired")
+    if opts_kwargs.get("permission_mode") == "bypassPermissions":
+        raise RuntimeError("permission callback not wired: bypassPermissions reached the CLI")
+
+
+def _running_as_root() -> bool:
+    """Only the Linux uid sandbox below needs root (it is replaced in #752)."""
+    return hasattr(os, "getuid") and os.getuid() == 0
+
+
+def _spawn_home(session, spawn_dir) -> str:
+    """The HOME a spawn runs with (#770): its own directory, never the person's.
+
+    Without a materialised spawn, a private temporary directory, created once
+    per session and removed at stop (`_drop_private_home`)."""
+    if spawn_dir:
+        return str(spawn_dir)
+    home = getattr(session, "_private_home", None)
+    if not home:
+        import tempfile as _tf
+        home = _tf.mkdtemp(prefix="clodia-home-")
+        session._private_home = home
+    return home
+
+
+def _drop_private_home(session) -> None:
+    home = getattr(session, "_private_home", None)
+    if home:
+        import shutil as _sh
+        _sh.rmtree(home, ignore_errors=True)
+        session._private_home = None
 
 # ── Contenimento runtime (M3, opt-in) ────────────────────────────────────────
 # Esegue il subprocess dell'SDK come utente NON-root, così il suo bash non può
@@ -804,7 +849,7 @@ def _sandbox_prepare(kind: str, spawn_dir: Optional[Path], real_cli: str,
     if spawn_dir is None:
         raise SandboxUnavailable(
             f"sandbox on for {kind!r} but the spawn was not materialised")
-    if not _IS_ROOT:
+    if not _running_as_root():
         raise SandboxUnavailable("sandbox on but the agent-server is not root")
     import shutil as _sh
     if not os.access(_SANDBOX_WRAPPER, os.X_OK) or _sh.which("setpriv") is None:
@@ -1971,34 +2016,30 @@ class ChatSession:
         # Propaga chat_id e kind come env var al subprocess claude: serve a
         # isolare workspace/scratch per chat parallele (es. Ada usa
         # $AGENT_CHAT_ID come namespace di scratch/).
-        child_env = {
-            **os.environ,
-            "AGENT_CHAT_ID": self.chat_id,
-            "AGENT_KIND": self.kind,
-        }
-        # Segreti SOLO-orchestrator: mai nel child-env di uno spawn (un agent via
-        # bash farebbe `env` e li leggerebbe). Il secret di bootstrap del minting è
-        # la chiave per farsi coniare identità arbitrarie dal gateway → esporlo
-        # vanificherebbe il contenimento. GIT_TOKEN = PAT git, non compete a un
-        # agent sandboxato (le operazioni git passano dal gateway).
-        for _sk in ("CLODIA_ORCHESTRATOR_SECRET", "GIT_TOKEN"):
-            child_env.pop(_sk, None)
-        _drop_observability_secrets(child_env)
-        # Mutua esclusione provider: rimuovi dall'env EREDITATO tutte le
-        # credenziali provider note (ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN,
-        # OPENAI_API_KEY). Senza questo, una chiave globale/residua nel container
-        # (es. ANTHROPIC_API_KEY a consumo) oscura un agent assegnato a un altro
-        # provider (es. OAuth abbonamento): il CLI preferisce la API key e ignora
-        # ~/.claude/. Subito dopo iniettiamo SOLO la credenziale del provider
-        # EFFETTIVO dell'agent. Il valore non transita mai dal modello.
+        # webchat = SPAWN (modello /spawns): materializza il seed completo
+        # (costituzione + skill catalog/apprese + memory symlink + scratch) e usa
+        # quel workspace come cwd. Mirror del runtime colonia: system_prompt dal
+        # file, .claude/ (skill+settings) caricato di default. Niente CLAUDE.md nel
+        # workspace → nessun conflitto. Lo spawn è pulito a stop().
+        self._spawn, spawn_dir = _materialize_spawn(self.kind, self._runtime_override)
+        # The env is built by ALLOWLIST (#770, child_env): nothing of the
+        # orchestrator's own environment survives but the names listed there,
+        # HOME is the spawn's own directory (so the CLI writes its transcripts
+        # under <spawn>/.claude, where `transcripts.py` harvests them, and never
+        # reads the person's ~/.claude), and the proxy is labelled with this
+        # spawn (#463). What the runtime needs is added after, below.
+        child_env = spawn_env(os.environ, _execution_id(self._spawn) or None,
+                              home=_spawn_home(self, spawn_dir))
+        # chat_id and kind for the subprocess: they namespace workspace/scratch
+        # for parallel chats (e.g. Ada uses $AGENT_CHAT_ID for scratch/).
+        child_env["AGENT_CHAT_ID"] = self.chat_id
+        child_env["AGENT_KIND"] = self.kind
+        # Only the credential of the agent's EFFECTIVE provider: the allowlist
+        # already dropped every provider key the orchestrator holds, so a
+        # global or leftover key cannot shadow the provider this agent is
+        # assigned to. The value never passes through the model.
         try:
-            from ..api.providers import provider_env, all_provider_env_keys
-            for _pk in all_provider_env_keys():
-                child_env.pop(_pk, None)
-            # Inietta SOLO l'env del provider effettivo dell'agent (primo
-            # compatibile collegato): con provider distinti per DPA/costo, due
-            # credenziali dello stesso SDK collegate insieme non devono
-            # sovrapporsi. Kind non determinabile → fallback a tutti (back-compat).
+            from ..api.providers import provider_env
             eff = _runtime_provider(self.kind, getattr(self, "_runtime_override", None))
             if eff:
                 child_env.update(provider_env(eff))
@@ -2013,16 +2054,6 @@ class ChatSession:
         # Senza, ogni turno arriva come AssistantMessage completo → la chat
         # "scatta" tutta insieme (issue #14). I delta li ritrasmettiamo sul
         # bus come message_chunk{delta} / thinking_chunk{delta}.
-        # webchat = SPAWN (modello /spawns): materializza il seed completo
-        # (costituzione + skill catalog/apprese + memory symlink + scratch) e usa
-        # quel workspace come cwd. Mirror del runtime colonia: system_prompt dal
-        # file, .claude/ (skill+settings) caricato di default. Niente CLAUDE.md nel
-        # workspace → nessun conflitto. Lo spawn è pulito a stop().
-        self._spawn, spawn_dir = _materialize_spawn(self.kind, self._runtime_override)
-        # One rule for the env of every runtime (#471, #463): no
-        # orchestrator-only secret, no OTel content switch, and the proxy
-        # labelled with this spawn so the egress record joins its turn.
-        child_env = spawn_env(child_env, _execution_id(self._spawn) or None)
         # Optional OTel export of the CLI's own spans (off by default). They
         # carry a trace per PROCESS, recorded as a link on each turn.
         otel_env, self._otel_runtime_trace = otel_export.claude_env(
@@ -2066,8 +2097,8 @@ class ChatSession:
         # lista: il ritaglio fine di `Bash` sta nei pattern, l'insieme degli
         # strumenti nel seed.
         #
-        # Calcolata PRIMA del ramo root, perché su root è il callback a decidere
-        # e deve conoscerla: passarla solo a `disallowed_tools` la rendeva inerte.
+        # Computed BEFORE the callback is built, because the callback decides
+        # and must know it: passing it only to `disallowed_tools` made it inert.
         disallowed = list(_resolve_disallowed_tools(self.kind))
         for t in (_resolve_native_denied(self.kind)
                   + _resolve_shell_denied(self.kind, getattr(self._spawn, "scratch", None))):
@@ -2081,30 +2112,37 @@ class ChatSession:
         # Verbi del gateway che il seed dichiara già autorizzati (#546): come
         # regole `allow` il CLI li risolve prima del classificatore della
         # modalità auto (#547). Il gateway resta l'autorità su di essi.
-        pre_approvati = _resolve_auto_approved(self.kind)
+        # Only gateway verbs may be pre-approved: a native tool in
+        # `allowed_tools` would skip the permission callback, and with it the
+        # file deny list (#770).
+        pre_approvati = []
+        for nome in _resolve_auto_approved(self.kind):
+            if nome.startswith("mcp__clodia-tools__"):
+                pre_approvati.append(nome)
+            else:
+                LOG.warning("allowed_tools: %r dropped for kind=%s, only gateway verbs "
+                            "may be pre-approved (#770)", nome, self.kind)
         if pre_approvati:
             opts_kwargs["allowed_tools"] = pre_approvati
-        permission_mode_override = _resolve_permission_mode(self.kind)
-        if permission_mode_override == "bypassPermissions" and _IS_ROOT:
-            # Root: --dangerously-skip-permissions rifiutato dal CLI. Il callback
-            # fa da bypass PER CIÒ CHE NON È NEGATO — non per tutto.
-            # I nativi «su consenso» (#570) escono dai negati SOLO qui, dove il
-            # callback li ferma e chiede: altrove restano negati.
-            # Gated ALWAYS — whether the seed denied it or granted it outright:
-            # a seed must not search outside what its room authorised.
-            gated = _resolve_native_gated(self.kind)
-            if gated:
-                disallowed = [t for t in disallowed if t not in gated]
-                if disallowed:
-                    opts_kwargs["disallowed_tools"] = disallowed
-                else:
-                    opts_kwargs.pop("disallowed_tools", None)
-            opts_kwargs["can_use_tool"] = _permission_gate(
-                disallowed, self.chat_id, gated=set(gated),
-                consent=self._native_consent if gated else None,
-                cwd=str(opts_kwargs["cwd"]) if opts_kwargs.get("cwd") else None)
-        elif permission_mode_override:
-            opts_kwargs["permission_mode"] = permission_mode_override
+        # The permission callback, ALWAYS (#770): whatever the uid and whatever
+        # mode the seed declares. `bypassPermissions` in a seed means "allow
+        # everything not denied", and that is exactly this callback; the CLI
+        # gets `default` instead. The consent tools (#570) leave the denied list
+        # only because the callback stops them and asks.
+        # Gated ALWAYS — whether the seed denied it or granted it outright:
+        # a seed must not search outside what its room authorised.
+        opts_kwargs["permission_mode"] = _cli_permission_mode(_resolve_permission_mode(self.kind))
+        gated = _resolve_native_gated(self.kind)
+        if gated:
+            disallowed = [t for t in disallowed if t not in gated]
+            if disallowed:
+                opts_kwargs["disallowed_tools"] = disallowed
+            else:
+                opts_kwargs.pop("disallowed_tools", None)
+        opts_kwargs["can_use_tool"] = _permission_gate(
+            disallowed, self.chat_id, gated=set(gated),
+            consent=self._native_consent if gated else None,
+            cwd=str(opts_kwargs["cwd"]) if opts_kwargs.get("cwd") else None)
         # clodia-tools via MCP HTTP (microservizio segregato): conio un token
         # PKI per l'identità=kind e lo inietto nelle opzioni (in-memory, mai su
         # disco). Solo per i kind con identità PKI (clodia); per gli altri il
@@ -2207,6 +2245,7 @@ class ChatSession:
         """(Ri)apre il client SDK dalle opzioni già calcolate in start().
         Usato sia all'avvio sia dal recovery: crea il subprocess claude e
         riporta la sessione a IDLE (pronta)."""
+        _assert_permission_wiring(self._opts_kwargs)
         options = ClaudeAgentOptions(**self._opts_kwargs)
         # Read BEFORE opening: a grant that lands while the CLI starts is then
         # newer than this epoch and reopens the client on the next turn.
@@ -2349,6 +2388,7 @@ class ChatSession:
             pass
 
     async def stop(self) -> None:
+        _drop_private_home(self)
         if self._client_ctx is not None:
             try:
                 await self._client_ctx.__aexit__(None, None, None)
@@ -3176,45 +3216,6 @@ def _codex_event_error(ev: dict) -> str:
 
 
 
-#: Orchestrator-only secrets. `CLODIA_ORCHESTRATOR_SECRET` is the bootstrap key
-#: of the gateway's minting: whoever reads it can have the gateway mint any
-#: identity. `GIT_TOKEN` is a git PAT; agents do git through the gateway.
-_ORCHESTRATOR_ONLY = ("CLODIA_ORCHESTRATOR_SECRET", "GIT_TOKEN")
-
-
-def _drop_observability_secrets(env: dict) -> None:
-    """Langfuse keys are set into the agent-server's os.environ at runtime
-    (`server/observability.py`) for its own in-process tracing; no runtime
-    reads them, and a spawn's shell must not (clodia-platform#471)."""
-    for k in [k for k in env if k.startswith("LANGFUSE_")]:
-        env.pop(k, None)
-
-
-def _inherited_spawn_env() -> dict[str, str]:
-    """The agent-server's environment as a spawn may inherit it
-    (clodia-platform#471).
-
-    The Claude runtime already dropped the orchestrator-only secrets and the
-    provider credentials from its child env; codex and opencode started from
-    `os.environ` as is, so both secrets — and any provider key in the
-    container, e.g. `ANTHROPIC_API_KEY` — reached processes that run an
-    agent's shell. Neither runtime reads a provider key from the inherited
-    env: codex authenticates through `CODEX_HOME`, opencode gets its key as
-    `OPENCODE_PROVIDER_KEY` from `_write_config`.
-    """
-    env = dict(os.environ)
-    for k in _ORCHESTRATOR_ONLY:
-        env.pop(k, None)
-    _drop_observability_secrets(env)
-    try:
-        from ..api.providers import all_provider_env_keys
-        for k in all_provider_env_keys():
-            env.pop(k, None)
-    except Exception as e:  # noqa: BLE001
-        LOG.warning("provider keys not scrubbed from the spawn env: %s", e)
-    return env
-
-
 # ── Which credential a codex turn uses (clodia-platform#491) ─────────────────
 # `CodexChatSession` used to run every turn on the ChatGPT login
 # (`providers.codex_home()`), whatever provider resolution had picked: an
@@ -3595,6 +3596,7 @@ class CodexChatSession:
             LOG.warning("governance seed non applicata per %s: %s", self.kind, e)
 
     async def stop(self) -> None:
+        _drop_private_home(self)
         proc = self._proc
         if proc is not None and proc.returncode is None:
             try:
@@ -3860,8 +3862,9 @@ class CodexChatSession:
         # orchestrator secrets or provider keys, proxy labelled with the spawn,
         # plus — when OTel export is on — the TURN's traceparent: `codex exec`
         # is one process per turn and parents its spans under it.
-        env = spawn_env({**_inherited_spawn_env(), "CODEX_HOME": str(self._codex_home)},
-                        _execution_id(self._spawn) or None)
+        env = spawn_env(os.environ, _execution_id(self._spawn) or None,
+                        home=_spawn_home(self, self._spawn_dir))
+        env["CODEX_HOME"] = str(self._codex_home)
         env.update(otel_export.codex_turn_env(trace.current(), trace.current_span()))
         # token gateway coniato PER-TURNO col principal corrente (utente connesso)
         # → runtime.current_user resta sempre allineato senza restart.
@@ -4738,8 +4741,8 @@ class OpenCodeChatSession:
         self._model = _runtime_model(self.kind, self._runtime_override)
         # Same env rule as every runtime (#471, #463). No OTel wiring here:
         # see `otel_export` for why opencode cannot export without content.
-        env = spawn_env(_inherited_spawn_env(),
-                        _execution_id(getattr(self, "_spawn", None)) or None)
+        env = spawn_env(os.environ, _execution_id(getattr(self, "_spawn", None)) or None,
+                        home=_spawn_home(self, getattr(self, "_spawn_dir", None)))
         cfg: dict = {"$schema": "https://opencode.ai/config.json", "provider": {}, "mcp": {}}
         # credenziale del provider effettivo (apikey provider, es. scaleway)
         try:
@@ -5361,6 +5364,7 @@ class OpenCodeChatSession:
             asyncio.create_task(self._do_send_bg(intro))
 
     async def stop(self) -> None:
+        _drop_private_home(self)
         # Il lettore dello stderr si ferma con la sessione: un task appeso a un
         # processo morto è un task che nessuno raccoglie.
         task = self._stderr_task
