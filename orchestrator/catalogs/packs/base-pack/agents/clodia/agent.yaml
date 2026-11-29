@@ -1,0 +1,111 @@
+name: clodia
+display_name: Clodia
+description: "Assistente dell'owner sulla piattaforma Clodia. Bot di coordinamento su motore Claude."
+type: bot
+immutable: true
+clearance: SEAL-3
+constitution: platform-core
+# ANTENATO. `parents` è una relazione di AUTORITÀ: ciò che vi compare concede
+# verbi per ereditarietà. Non è genealogia — le due cose erano confuse finché
+# nessuno risolveva il campo, e il giorno in cui è diventato portante `sysadmin`
+# si sarebbe preso 33 verbi da `parents: [clodia]`, una riga scritta quando non
+# significava niente. Qui resta solo ciò da cui si eredita davvero.
+parents: [archseed]
+# anzianità (tie-break rango): Clodia è la progenitrice, più anziana di Ophelia
+created_at: "2026-01-01T00:00:00Z"
+agent_sdk: claude
+model: claude-opus-5-5
+# Provider in ordine di PREFERENZA (primo attivo vince; il SEAL non seleziona,
+# governa solo l'accesso ai topic). Clodia preferisce l'abbonamento Pro/Max
+# (costo flat), ripiega sull'API commerciale (DPA) e infine su Bedrock EU
+# (SEAL-2, sovrano). Dal profilo agent si può selezionare manualmente quale
+# usare fra questi (override operativo).
+providers: [claude-team, claude-pro-max, anthropic-api, aws-region-eu]
+avatar_color: "#ff6b3d"
+
+sandbox:
+  allow_shell_cmds: ["git", "gh", "python3", "node", "npm"]
+  deny_shell_patterns: ["rm -rf *", "sudo *", "git push * main *--force*"]
+
+# bot di coordinamento: primitive di piattaforma + pack first-party di ruolo.
+# Mail is the COURIER's job (clodia-platform#198, #683): no agent has `email.*`
+# verbs. How mail reaches a topic and how to answer it is base-pack's `mail`
+# skill; sending goes through `channel.deliver` to a `mailto:` destination.
+capabilities: ["base-pack/*", "business-pack/article-spec", "business-pack/editorial-review", "business-pack/fact-check", "anthropic-pack/*"]
+# NON `["*"]`. Il catalogo contiene UNA rule, `topic-state-boundary`, ed è del
+# segretario: circoscrive chi mantiene lo stato scritto di un topic e dichiara
+# fuori dominio «usare strumenti diversi dai tool di stato del topic»,
+# prescrivendo «un rifiuto breve e operativo». Con il wildcard questo agente la
+# ereditava, e il rifiuto arrivava parola per parola — misurato il 15 ago 2026
+# sul job del digest, che per quattro mattine ha chiuso in `success` rispondendo
+# «non rientra nel mio ambito: il mio ruolo qui è mantenere lo stato scritto del
+# topic».
+#
+# È il difetto del wildcard sui tool, visto dall'altro lato: là si prendeva ogni
+# potere aggiunto domani, qui ogni LIMITE scritto per un altro mestiere. Le
+# rules si dichiarano una per una, come i verbi.
+rules: []
+# Verbs are not declared here (#626, 27 Oct 2026): the room authorises them
+# (Strumenti), global A·V·R·Q rules cover governance and outside rooms.
+memory:
+  dir: memory/
+
+system_prompt: system-prompt.md
+
+# Nessun profilo SEPARATO: il set dichiarato sopra è già il mestiere, quindi
+# non c'è niente «fuori profilo» da segnalare. `[]` e non assente, perché
+# assente significa «non mi pronuncio» e lascerebbe in piedi il profilo vecchio
+# nella config live.
+profile_tools: []
+
+# Nessun gate PER-AGENTE. La config live ne aveva quattro — i `topic.remote_*` —
+# ma non erano dichiarati da nessuna parte: vivevano solo là, quindi un rebuild
+# li avrebbe persi o conservati a caso.
+#
+# Oggi non servono: `remote_add` e `remote_enable` sono gated GLOBALMENTE (chi
+# imposta un remote dichiara il perimetro d'accesso del topic), e
+# `remote_commit`/`remote_push` sono liberi per decisione di Davide — spingono
+# verso la destinazione che l'owner ha approvato, quindi sono USO del perimetro
+# e non dichiarazione. Tenerli anche qui li avrebbe gatati comunque, perché un
+# lucchetto duro vince sul profilo.
+gated_tools: []
+
+# Strumenti nativi. `Bash` perché il suo sandbox già ammette git/gh/python3/node e
+# li usa per coordinare; `Agent`/`Workflow`/`Task*` perché è il coordinatore e
+# spawnare lavoro è il suo mestiere. NON `WebSearch` né `WebFetch`: li esegue il
+# provider dentro la conversazione con l'API, quindi portano dentro testo di terzi
+# senza che niente lo marchi. Clodia il web lo legge, ma con `web.fetch` — che
+# passa dal gateway, dove l'URL viene pesato contro le fonti dichiarate. Tenere
+# anche i nativi vanificherebbe l'altro: una porta di servizio accanto a quella
+# controllata rende la seconda un ornamento.
+native_tools:
+  - Bash
+  - Agent
+  - Workflow
+  - Task*
+
+# Decisione di Davide, 18 ott 2026 (clodia-platform#570): quando le si chiede
+# una ricerca, `WebSearch` sì — ma SOLO dopo il sì dell'owner della stanza, a
+# ogni spawn e in ogni canale, con un gate che spiega il rischio (la ricerca la
+# esegue il provider, fuori dal gateway; i risultati contaminano il canale).
+# Non è in `native_tools`: resta negato ovunque il callback che chiede non
+# gira. Aprire un risultato resta `web.fetch`, con il suo gate (#569).
+gated_native_tools:
+  - WebSearch
+
+# Permessi del runtime. `bypassPermissions` = nessun prompt di conferma, e non è
+# una comodità: Clodia gira anche senza nessuno davanti — il fire di un job, una
+# convocazione notturna — e un prompt che nessuno approva è un turno che si
+# blocca in silenzio.
+#
+# Era una riga di `KIND_PERMISSION_MODE` in `sdk_runtime/session.py`
+# (clodia-platform#199, residuo di A9): una decisione su questo agente scritta
+# accanto al codice invece che qui. Sta nel suo seed per la stessa ragione di
+# `native_tools` sopra — «cosa può fare questo agente» ha UNA risposta, in un
+# file.
+#
+# Ciò che questo NON spegne: `disallowed_tools`, che resta l'unico interruttore
+# vero (vedi `sdk_runtime/native_tools.py`) e continua a togliere gli strumenti
+# fuori da `native_tools`; e i grant del gateway MCP, che stanno altrove e non li
+# scrive lei.
+permission_mode: bypassPermissions
