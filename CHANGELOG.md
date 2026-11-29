@@ -3,6 +3,15 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.1.1 · 2026-11-29
+
+- Local workflow for the development agents (AGENTS.md):
+  - a shared bare repository on the Mac (`/Users/Shared/clodia-dev/clodia-app.git`) plays the
+    role of the remote, and branches play the role of PRs;
+  - the reviewer merges and publishes to GitHub;
+  - `scripts/board.py` no longer calls GitHub;
+  - `scripts/export_issues.py` keeps a local copy of the epic's issues.
+
 ## 0.1.0 · 2026-11-29
 
 - One repository for the core of Clodia (clodia-platform#748, epic #759):
