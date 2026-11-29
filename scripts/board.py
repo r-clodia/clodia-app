@@ -2,8 +2,10 @@
 """Trello board helper for the development agents (see AGENTS.md).
 
 Every agent moves cards through this script, so the board stays consistent:
-claims are labels ``agent:<name>`` plus a comment, unblocking reads the
-"Blocked by" line of the card and the state of the GitHub issues.
+claims are labels ``agent:<name>`` plus a comment; unblocking reads the
+"Blocked by" line of the card and treats a blocker as done when its card is in
+the done list, or when the local issue copy says it is closed. Agents work
+locally (see AGENTS.md), so this script never talks to GitHub.
 
 Credentials: TRELLO_KEY / TRELLO_TOKEN, else the files trello-apikey (or trello-key) / trello-token in
 CLODIA_SECRETS_DIR (default ~/erre-claudia/secrets), else the macOS Keychain items
@@ -22,7 +24,7 @@ import urllib.parse
 import urllib.request
 
 BOARD = "6a08ea0b2e18eab54cd8c8ec"
-ISSUES_REPO = "r-clodia/clodia-platform"
+ISSUES_DIR = os.environ.get("CLODIA_ISSUES_DIR", "/Users/Shared/clodia-dev/issues")
 STALE_HOURS = 24
 REVIEWER = os.environ.get("CLODIA_REVIEWER", "reviewer")
 
@@ -72,10 +74,6 @@ def api(method: str, path: str, **params):
     with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method)) as r:
         body = r.read()
     return json.loads(body) if body else None
-
-
-def gh(*args: str) -> str:
-    return subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
 
 
 def agent() -> str:
@@ -144,8 +142,17 @@ def blocked_by(card) -> list[int]:
     return [int(n) for n in re.findall(r"#(\d+)", m.group(1))] if m else []
 
 
-def issue_closed(n: int) -> bool:
-    return gh("api", f"repos/{ISSUES_REPO}/issues/{n}", "-q", ".state").strip() == "closed"
+def issue_done(b: "Board", n: int) -> bool:
+    """A blocker is done when its card is in the done list or, for issues with
+    no card on the board, when the local issue copy says it is closed."""
+    for c in b.cards:
+        if issue_of(c) == n:
+            return b.list_of(c) == DONE
+    try:
+        with open(os.path.join(ISSUES_DIR, f"{n}.md"), encoding="utf-8") as f:
+            return any(line.startswith("State: closed") for line in f.read().splitlines()[:5])
+    except OSError:
+        return False
 
 
 def stale(card) -> bool:
@@ -211,15 +218,19 @@ def cmd_tick(b: Board, a) -> None:
 
 def cmd_review(b: Board, a) -> None:
     c = b.find(a.card)
-    api("POST", f"/cards/{c['id']}/attachments", url=a.pr, name="PR")
-    b.comment(c, f"{agent()}: PR aperta {a.pr}, in attesa di review")
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", a.branch) or a.branch in ("main", "master"):
+        sys.exit("give the name of your branch in the shared repository")
+    text = f"{agent()}: branch `{a.branch}` pronto nel repo condiviso, in attesa di review"
+    if a.summary:
+        text += f"\n\n{a.summary}"
+    b.comment(c, text)
     b.move(c, TO_REVIEW)
 
 
 def reviewer_only() -> str:
     me = agent()
     if me != REVIEWER:
-        sys.exit(f"only the reviewer agent ({REVIEWER}) reviews, merges and closes; developers stop at `review`")
+        sys.exit(f"only the reviewer agent ({REVIEWER}) reviews and merges; developers stop at `review`")
     return me
 
 
@@ -227,10 +238,10 @@ def cmd_reviewed(b: Board, a) -> None:
     c = b.find(a.card)
     me = reviewer_only()
     if a.verdict == "lgtm":
-        b.comment(c, f"review {me}: LGTM")
+        b.comment(c, f"review {me}: LGTM" + (f"\n\n{a.note}" if a.note else ""))
         b.move(c, TO_MERGE)
     else:
-        b.comment(c, f"review {me}: CHANGES richieste, vedi il commento sulla PR")
+        b.comment(c, f"review {me}: CHANGES richieste\n\n{a.note or '(vedi sopra)'}")
         b.move(c, DOING)
 
 
@@ -239,18 +250,13 @@ def cmd_done(b: Board, a) -> None:
     c = b.find(a.card)
     b.move(c, DONE)
     b.set_labels(c, remove=["owner-action"])
-    n = issue_of(c)
     open_items = [it["name"] for cl in api("GET", f"/cards/{c['id']}/checklists")
                   if cl["name"].startswith("Acceptance") for it in cl["checkItems"] if it["state"] != "complete"]
-    prs = [x["url"] for x in api("GET", f"/cards/{c['id']}/attachments") if "/pull/" in x["url"]]
-    if n:
-        body = f"Done by agent {agent()}: " + (", ".join(prs) or "see the Trello card") + f" ({c['shortUrl']})."
-        if open_items:
-            body += "\n\nAcceptance criteria not yet ticked on the card, so the issue stays open:\n" + "\n".join(f"- {i}" for i in open_items)
-            gh("issue", "comment", str(n), "-R", ISSUES_REPO, "--body", body)
-        else:
-            gh("issue", "close", str(n), "-R", ISSUES_REPO, "-c", body)
-    b.comment(c, f"{agent()}: fatto" + (f", issue #{n} chiusa" if n and not open_items else ""))
+    text = f"{agent()}: unita in main del repo condiviso" + (f" ({a.commit})" if a.commit else "")
+    text += ". La issue GitHub si chiude alla prossima pubblicazione."
+    if open_items:
+        text += "\n\nCriteri di accettazione non ancora spuntati:\n" + "\n".join(f"- {i}" for i in open_items)
+    b.comment(c, text)
     unblock(b)
 
 
@@ -259,9 +265,9 @@ def unblock(b: Board) -> None:
         if b.list_of(c) != BACKLOG or not issue_of(c):
             continue
         deps = blocked_by(c)
-        if deps and all(issue_closed(d) for d in deps):
+        if deps and all(issue_done(b, d) for d in deps):
             b.move(c, READY, pos="top" if "sprint-1" in b.label_names(c) else "bottom")
-            b.comment(c, "sbloccata: tutte le dipendenze sono chiuse (" + ", ".join(f"#{d}" for d in deps) + ")")
+            b.comment(c, "sbloccata: tutte le dipendenze sono fatte (" + ", ".join(f"#{d}" for d in deps) + ")")
             print(f"unblocked {c['name']}")
 
 
@@ -274,9 +280,6 @@ def cmd_block(b: Board, a) -> None:
     b.move(c, BLOCKED)
     b.set_labels(c, add=["owner-action"])
     b.comment(c, f"{agent()}: serve: {a.text}")
-    n = issue_of(c)
-    if n:
-        gh("issue", "comment", str(n), "-R", ISSUES_REPO, "--body", f"Blocked ({agent()}): {a.text} ({c['shortUrl']})")
 
 
 def cmd_unblock(b: Board, a) -> None:
@@ -295,9 +298,9 @@ def main() -> None:
     x = s.add_parser("claim"); x.add_argument("card"); x.add_argument("--branch"); x.add_argument("--steps"); x.add_argument("--takeover", action="store_true")
     x = s.add_parser("comment"); x.add_argument("card"); x.add_argument("text")
     x = s.add_parser("tick"); x.add_argument("card"); x.add_argument("prefix")
-    x = s.add_parser("review"); x.add_argument("card"); x.add_argument("pr")
-    x = s.add_parser("reviewed"); x.add_argument("card"); x.add_argument("verdict", choices=["lgtm", "changes"])
-    x = s.add_parser("done"); x.add_argument("card")
+    x = s.add_parser("review"); x.add_argument("card"); x.add_argument("branch"); x.add_argument("--summary")
+    x = s.add_parser("reviewed"); x.add_argument("card"); x.add_argument("verdict", choices=["lgtm", "changes"]); x.add_argument("note", nargs="?")
+    x = s.add_parser("done"); x.add_argument("card"); x.add_argument("--commit")
     x = s.add_parser("block"); x.add_argument("card"); x.add_argument("text")
     x = s.add_parser("unblock"); x.add_argument("card")
     a = p.parse_args()
