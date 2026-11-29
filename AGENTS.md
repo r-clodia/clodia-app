@@ -10,6 +10,17 @@ There are two roles:
 - **The reviewer agent** (`CLODIA_AGENT=reviewer`, a single agent) reviews every PR, merges it,
   closes the issue and unblocks the next cards. **Only the reviewer merges.**
 
+## Repository layout
+
+`gateway/` (from clodia-tools), `orchestrator/` (from clodia-logic) and `web/` (from clodia-web).
+Each keeps its own `AGENTS.md` and `POLICY.md` with component rules: read the one for the
+directory you change.
+
+- `gateway/` and `orchestrator/` both contain a Python package named `server`. Never import
+  across them, and never run their tests in one interpreter: use `scripts/run_suite.py`.
+- The app version lives only in `VERSION`. Every PR bumps it (patch for fixes, minor for
+  features) and adds a `CHANGELOG.md` entry. The `version` CI job enforces this.
+
 ## Sources of truth
 
 | What | Where |
