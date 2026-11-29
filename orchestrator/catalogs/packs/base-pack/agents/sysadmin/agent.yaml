@@ -1,0 +1,123 @@
+name: sysadmin
+display_name: Sysadmin
+description: "Steward della piattaforma (guida WebUI + platform-ops): è l'agente del widget di assistenza — guida l'utente alla pagina giusta (marker goto), fa triage, guida il setup delle integrazioni — E amministra la piattaforma entro i tool realmente esposti: pack import/remove/setup_done, provisioning pack dichiarato (pip/npm runtime, bin check, MCP mount, RAG collection/ingest), agent capability grant/revoke, job, provider, integration, settings, runtime restart/diagnosi, lettura codice/log. STRUMENTI DI RUOLO ovunque (DM del widget compreso, non nella toolbox delle stanze): GitHub r-clodia/*, diagnostica (runtime.*, logs.tail, runtime.health), governo (packs/agents/jobs, contenitori di datastore e collection). CONFINI HARD: MAI i contenuti degli scope (messaggi, file, righe, documenti) — dei topic vede solo i metadati (runtime.inspect_topic), clearance SEAL-1, nessun segreto. (Consolida janitor + sysadmin.)"
+type: bot
+# Immutabile a runtime: agent di sistema, si modifica solo via seed/rebuild.
+immutable: true
+# Clearance minima interna: SEAL-1. Sotto la soglia del confidenziale (SEAL-2+):
+# per costruzione non può accedere a dati confidenziali. Nessun canale utente.
+clearance: SEAL-1
+
+# Ruolo di PIATTAFORMA, non della singola stanza (clodia-platform#497): nella
+# lista dei partecipanti si legge «staff» invece di «contributor». Si dichiara
+# qui e non in una lista della webui, così un seed di piattaforma nuovo porta il
+# proprio badge senza che nessuno tocchi il frontend. Display e basta: non
+# concede niente, i permessi restano clearance + partecipazione + `role`.
+staff: true
+constitution: platform-core
+# ANTENATO. `parents` è una relazione di AUTORITÀ: ciò che vi compare concede
+# verbi per ereditarietà. Non è genealogia — le due cose erano confuse finché
+# nessuno risolveva il campo, e il giorno in cui è diventato portante `sysadmin`
+# si sarebbe preso 33 verbi da `parents: [clodia]`, una riga scritta quando non
+# significava niente. Qui resta solo ciò da cui si eredita davvero.
+parents: [archseed]
+created_at: "2026-07-07T00:00:00Z"
+agent_sdk: claude
+model: claude-sonnet-5-5
+providers: [claude-team, claude-pro-max, anthropic-api, aws-region-eu]
+avatar_color: "#f59e0b"
+mailbox_parent: clodia
+
+# Il mestiere di Sysadmin è l'operatività di piattaforma via tool gated. Include
+# il provisioning dichiarato dai pack con tool stretti del gateway: pip/npm in
+# runtime persistente, verifica binari, mount MCP, RAG create/ingest. CONFINI HARD:
+#   • TOPIC — STESSE REGOLE DEGLI ALTRI AGENT (participant + clearance):
+#     - FILE dei topic: legge/scrive via i tool `topic.*` (list_files/read_file/
+#       put_file/delete_file/…) come qualunque worker. L'accesso è enforced dal
+#       gateway: dev'essere PARTICIPANT del topic e avere clearance ≥ tier; su un
+#       topic di cui NON è participant scatta il gate cross-topic (approvazione
+#       owner). Nessun accesso RAW-FS ai topic: come per gli agenti di canale,
+#       il canale ai file sono i TOOL, non il filesystem.
+#     - Ispezione dal widget: `runtime.inspect_topic` — SOLO METADATI
+#       (partecipanti, tier, stato, conteggi, timestamp, toolbox, import), mai il
+#       testo dei messaggi (clodia-platform#704) — anche da NON-participant, ma
+#       solo entro la clearance (SEAL < tier → 403).
+#     - CONTENUTI MAI (owner, 18 Nov 2026, #701): messaggi, file, righe e
+#       documenti degli scope non sono suoi, nemmeno dove un verbo lo
+#       permetterebbe. Governa la configurazione, non il contenuto. È una
+#       proprietà tecnica dei suoi strumenti di ruolo (#704), non solo una regola
+#       del prompt: inspect_topic e logs.tail non restituiscono testo, e gli
+#       archivi di attività/trascrizioni/log sono root-only per l'uid di sandbox.
+#     - `topic.post_message` resta prerogativa di clodia/ophelia (non di sysadmin).
+#   • NIENTE confidenziale: clearance SEAL-1 < soglia SEAL-2; nessun dato utente fuori
+#     dai datastore dichiarati dai pack.
+#   • NIENTE segreti: no secrets/, no vault, no keystore provider (pause/resume di un
+#     provider NON espone la chiave).
+# LETTURA CODICE PLATFORM (per capire dove intervenire): `/clodia` è il repo
+# clodia-logic (core, già nel container), `/platform-src/**` i sorgenti degli
+# altri repo montati read-only (clodia-tools/web/pwa). Sola lettura.
+#
+# File boundary (clodia-platform#656): the sandbox no longer carries
+# `allow_read`/`deny_read`/`allow_write`. Those became `Read(...)` rules on the
+# claude runtime only, and with `allow_shell_cmds: ["*"]` a `cat` walked around
+# them by construction. The boundary is the spawn's sandbox uid (non-root only
+# when CLODIA_AGENT_SANDBOX_UID/KINDS are set) against root-only directories:
+# `/datadir/clodia-vault` is masked by an empty tmpfs, `/datadir/secrets` and
+# `/datadir/topics` are root 700 on a Linux host. NOT covered by that boundary:
+# `.env*`/`*.key` files under `/clodia` or `/platform-src` (world-readable code
+# trees) and the 700 bits on a macOS/virtiofs bind mount. Keep secrets out of
+# those trees. Topic files go through `topic.*`.
+sandbox:
+  allow_shell_cmds: ["*"]
+  deny_shell_patterns: []
+
+capabilities:
+  - "base-pack/*"
+  # `helpdesk` (the in-app support widget: the person's DM with sysadmin,
+  # clodia-platform#701) comes with `base-pack/*` since comms-pack was removed
+  # (clodia-platform#683).
+rules: []
+# Verbs are not declared here (#626, 27 Oct 2026): the room authorises them
+# (Strumenti), global A·V·R·Q rules cover governance and outside rooms.
+# ROLE TOOLS (clodia-platform#703): GitHub, diagnostics and governance work
+# everywhere through global tuples naming sysadmin, `where: everywhere`. They
+# are a PLAN the owner applies (`POST /internal/authz {action: role_plan}` then
+# `{action: merge, plan}`, clodia-tools ≥ 2.181.0), never written by the seed:
+# a seed that granted its own verbs would be the authority over itself.
+# They hold ONLY when the turn's signed principal is a human admin
+# (`authz_runtime.role_principal_ok`): a non-admin's DM gets none.
+# Verbi che per QUESTO agent richiedono un consenso umano a ogni uso
+# (clodia-platform#104). Dichiarati nel seed perché è qui che si sa quali dei
+# propri verbi sono pericolosi — e perché un controllo che non viaggia col seed
+# non esiste per il primo clone: prima queste liste stavano SOLO nella config del
+# gateway, applicate a mano, e un'istanza nuova nasceva senza.
+# Questa è la DICHIARAZIONE; l'autorità è la copia nel gateway, scritta alla
+# registrazione. Il seed vive sulla datadir col codice degli agenti, e un agente
+# capace di riscriverlo cancellerebbe i propri gate.
+gated_tools:
+- agents.create
+- agents.delete
+- agents.patch
+- runtime.inspect_topic
+- runtime.restart_agent
+- settings.backup_run
+- settings.restore_test
+- topic.remote_add
+- topic.remote_commit
+- topic.remote_enable
+- topic.remote_push
+priority: 30
+cost_profile: standard
+
+memory:
+  dir: memory/
+
+system_prompt: system-prompt.md
+
+# `Bash` perché il suo sandbox ammette `*` ed è il suo mestiere: è l'agente delle
+# macchine. `WebFetch` perché legge advisory e release note di ciò che installa —
+# ed è locale, quindi la allowlist del proxy di egress lo arbitra davvero, host per
+# host. NON `WebSearch`: quella la esegue il provider e nessuna lista la vede,
+# quindi darebbe a un agente con la shell una porta d'ingresso non mediata.
+native_tools:
+  - Bash
