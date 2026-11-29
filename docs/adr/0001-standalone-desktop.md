@@ -63,7 +63,7 @@ one with the owner on 29 Nov 2026, and each section names the question it settle
 | Q14 | Model proxy | Inside the gateway, on its own port, with usage accounting. |
 | Q15 | Egress proxy | A separate sandboxed process with no credentials. |
 | Q16–17 | Packs | Pack services are removed. Each backend runs in its own sandbox, with one `uv` environment per pack. |
-| Q18 | RAG, diagrams | Built-in RAG on SQLite plus `sqlite-vec` with a local ONNX model, and remote RAG servers optional. drawio renders in the app window. |
+| Q18 | RAG, diagrams | Built-in RAG on SQLite plus `sqlite-vec` with a local ONNX model, and remote RAG servers optional. drawio-mcp runs as a Node pack backend, not a container (§19). |
 | Q19 | macOS sandbox | `sandbox-exec`, behind a portable isolation interface. |
 | Q20 | Permissions | `can_use_tool` is always wired, and `bypassPermissions` is never used without it. The sandbox is a second, independent layer. |
 | Q21 | Distribution | Source on GitHub, with one build-and-install script. A local signing certificate keeps the gateway's identity stable. A turnkey install is a professional service. |
@@ -104,7 +104,7 @@ one with the owner on 29 Nov 2026, and each section names the question it settle
 
 | Phase | Content | Rollback |
 |---|---|---|
-| **0** | A Tauri app embedding clodia-web. Its Rust process is the front door (§5) and proxies to today's agent-server and clodia-tools, still in containers. It replaces the `webui` and `ingress` containers. The new repo gets CI, versioning and the build script. | Start the two containers again. |
+| **0** | A Tauri app embedding clodia-web. Its Rust process is the front door (§5) and proxies to today's agent-server and clodia-tools, still in containers. It replaces the `webui` container. The compose `ingress` stays as the bridge (the agent-server publishes no port), reached from the owner's Mac over an SSH tunnel; it goes away in phase 1. The new repo gets CI, versioning and the build script. | Start the two containers again. |
 | **1** | The orchestrator and the gateway become native **together**, as processes of the app. Both moves are required: today they share files through Docker volumes (seeds, `plugins/`, transfers, channel bindings), and splitting them across the VM boundary would bring back #554. This phase also covers tokens (§6), the vault (§10), dependency locks (§13), the `can_use_tool` fix (§7) and migration (§14). | Compose stack kept stopped, for one week (§14). |
 | **2** | Full isolation: per-process sandboxes for spawns, the orchestrator and pack backends; the model proxy; the egress proxy; per-seed egress policy; the isolation suite as a required check. Windows isolation follows the macOS one. | Feature flags per sandbox layer. |
 
@@ -251,7 +251,7 @@ and `%LOCALAPPDATA%\Clodia` on Windows.
 | `gateway/` (topics store, datastores, audit, gate state, delegations, public PKI) | gateway | gateway | today `/datadir/clodia-vault`, `/gateway-state`, `audit/`, `pki/` |
 | `gateway/vault` | gateway | gateway | encrypted (§10) |
 | `plugins/<pack>/` and `packs/<pack>/env` | gateway (install) | gateway; that pack's backend (read-only) | the gateway downloads and installs packs (§9) |
-| `agents/` (agent-state, transcripts, activity, reasoning, jobs SQLite, courier outbox, chat sessions, runtime) | orchestrator | orchestrator; the gateway for backup | |
+| `agents/` (agent-state, transcripts, activity, reasoning, jobs as YAML, courier outbox, chat sessions, runtime) | orchestrator | orchestrator; the gateway for backup | |
 | `seeds/<seed>/` (definition, skills) | orchestrator through the gateway's API | the orchestrator, that seed's spawns (read-only) | today the shared `clodia-agents` volume |
 | `seeds/<seed>/memory/` | that seed's spawns | that seed's spawns, the orchestrator | direct file access (Q9) |
 | `spawns/<id>/` (scratch) | spawn, orchestrator (setup), gateway (transfers into scratch) | that spawn, the orchestrator | the gateway is not sandboxed, so delivering files into scratch keeps working |
@@ -331,8 +331,8 @@ the OS profile, asks for the recovery phrase.
 
 **Backup.** The gateway is not sandboxed and can read all app data. It runs restic, as today
 (`clodia-tools/server/backup.py`), over the whole data directory.
-- **Consistency:** every SQLite database is snapshotted consistently first, with the SQLite
-  backup API or a short write pause requested from the orchestrator.
+- **Consistency:** every SQLite database (all gateway-side: datastores, `rag/`, usage,
+  agency-shared index) is snapshotted first with the SQLite backup API.
 - **Schedule:** scheduled runs happen only while the app is open; a missed run is caught up
   after start.
 - **Time Machine / File History** stay enabled and complementary. The vault there is encrypted
@@ -369,7 +369,7 @@ the OS profile, asks for the recovery phrase.
 - Each runs in its own sandbox (§7).
 - Each pack gets **its own `uv` environment**, plus its own Node prefix when it needs one.
   Backends no longer import the gateway's site-packages
-  (`clodia-tools/server/pack_runtime.py:186-201`), because the gateway is a frozen, signed
+  (`clodia-tools/server/tools/pack_runtime.py:186-201`), because the gateway is a frozen, signed
   executable.
 - When one backend must serve datastore instances with different rights, the gateway starts
   **one process per (pack, instance)**, each sandboxed to its instance. This replaces the
@@ -386,10 +386,9 @@ the OS profile, asks for the recovery phrase.
   Their credentials live in the vault and their traffic goes through the gateway. The
   orchestrator keeps today's `rag-search` interface either way.
 
-**Diagrams.** The `drawio-mcp` container goes. Agents write `.drawio` XML; the app window
-renders and exports it with the draw.io JavaScript library (Apache 2.0). Before removal, the
-`drawio-mcp` tools the it-pack actually calls must be checked against what the window can do
-(§15).
+**Diagrams.** The `drawio-mcp` container goes. The it-pack calls `search_shapes` and
+`create_diagram`, which need the server's stencil index, so `drawio-mcp` runs as a Node stdio
+backend of the it-pack, pinned at 1.1.1, inside the pack sandbox in phase 2 (§19).
 
 ## 12 · Front door details and other clients (Q5)
 
@@ -416,7 +415,7 @@ come professional service».
   - It checks the toolchain: Xcode Command Line Tools, or Visual Studio Build Tools and WebView2
     on Windows; plus Rust, Node and `uv`.
   - It builds the Tauri app and installs it in Applications or Program Files.
-- **Updates.** `clodia update`, or a button in the app, fetches the new release from GitHub,
+- **Updates.** `clodia-app update` (`clodia` is clodia-cli's command), or "Check for Updates…" in the app menu, fetches the new release from GitHub,
   rebuilds and reinstalls. Data is untouched.
 - **No Gatekeeper or SmartScreen prompts.** A locally built app carries no download quarantine
   mark. On Apple Silicon the linker signs ad hoc.
@@ -463,7 +462,7 @@ sources:
 Pack environments are rebuilt, not copied.
 
 **Procedure.**
-1. `clodia migrate --from-compose` reads the stopped stack's volumes and writes the new layout.
+1. `packaging/migrate/export-compose.sh` on the source host exports the stopped stack's volumes (they live inside the OrbStack VM) into one bundle; `clodia-app migrate import|verify|compare` writes the new layout on the target.
    It copies, counts and compares, after `clodia-platform/scripts/migrate-datadir-to-volume.sh`.
    It never moves or deletes the source.
 2. A **dry run** on the owner's Mac with a copy of one host's data. Feature parity is checked on
@@ -477,8 +476,8 @@ Pack environments are rebuilt, not copied.
 
 ## 15 · Open points to verify
 
-Each item below is a claim not yet measured. Each must be verified, with the command or test
-that did it, before the phase that depends on it starts.
+Each item below is a claim not yet measured. Each has a **decision rule** in the issue that
+owns it (§19), so verifying it never needs a new decision from the owner.
 
 1. **Cold restart of a Claude chat** (phase 1). Claude never uses `--resume`; a chat closed at the
    idle TTL restarts with a fresh CLI. Verify that the conversation context is rebuilt from the
@@ -574,3 +573,51 @@ that did it, before the phase that depends on it starts.
 - the migration tool;
 - WhatsApp as a core courier transport (later);
 - the Windows port.
+
+## 19 · Refinements from issue drafting (29 Nov 2026)
+
+Writing the implementation issues against the code refined or corrected these points. The
+issues carry the detail.
+
+**Open points of §15, resolved by rule.**
+
+| # | Rule | Owner |
+|---|---|---|
+| 1 | Verified by reading the code: context is lost on cold restart (a turn sends only the new text, `session.py:2495`). Rehydration is implemented. | #749 |
+| 2 | If `WebSearch` is unavailable on Bedrock, it is disabled for Bedrock sessions, and the gateway fetch tool plus egress cover it. | NEW-model-proxy |
+| 3 | The proxy rewrites the subscription bearer. If the bundled CLI refuses it, subscription mode passes the token in the spawn env as today, flagged in Settings as weaker. | NEW-model-proxy |
+| 4 | Windows: restricted token, low integrity and a Job Object (no admin). AppContainer is not used. Network: WFP filters at install if an admin is available, otherwise `HTTPS_PROXY` only, flagged as weaker. The internal channel is a named pipe. | NEW-windows |
+| 5 | If re-signing still prompts the Keychain, the vault data key moves to a file under `gateway/` that only the gateway can read, guarded by the sandboxes, as on Windows. | NEW-vault |
+| 6 | The orchestrator profile is measured: deny by default, then add read paths until the suite passes. | NEW-orch-sandbox |
+| 7 | Verified: the it-pack calls `search_shapes` and `create_diagram`, so drawio-mcp becomes a Node pack backend. | NEW-drawio |
+| 8 | The primary is the instance with the most recent chat activity, imported fully into the owner's install. The other's topics are imported when disjoint; otherwise it is archived read-only. | #758 |
+| 9 | Linux-only paths sit behind an OS layer (`common/` in Python, `app/src-tauri/src/` in Rust) that fails closed where it is unsupported. The gateway's root-only boot self-check (`isolation.py:203-206,343`) gets a `native` mode. | #749 |
+| 10 | The spawn env comes from one JSON allowlist, read by both the orchestrator and the launch broker. HOME is forced to the spawn directory. | NEW-spawn-hardening |
+
+**Corrections.**
+- **Spawn launch in phase 2.** A process inside `sandbox-exec` cannot apply another profile.
+  The sandboxed orchestrator therefore starts spawns through the app's launch broker
+  (`clodia-sandbox spawn` over `run/launcher.sock`). In phase 1 the orchestrator starts them
+  directly.
+- **Spawns need no read access to `seeds/`.** Skills and rules are copied into the spawn
+  directory (`workspace.py:219-226`), so a spawn needs read-write access only to its seed's
+  memory and its scratch.
+- **CA and identity keys** stay files under `gateway/secrets/`, encrypted with the vault data
+  key. Only the data key is in the keystore.
+- **The recovery phrase** has 24 BIP39 words. The restic repository password is derived from
+  it, so a restore on a new computer needs only the repository, its credentials and the phrase.
+- **Bedrock** today uses a Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`). The proxy forwards it,
+  and signs with SigV4 only when access keys are configured.
+- **RAG** today runs two models, MiniLM for the corpus and e5 for routing. The built-in RAG uses
+  multilingual-e5-small only, so everything is re-embedded, and the orchestrator's direct
+  rag-search call moves to the gateway.
+- **Routing.** `/clodia/delegations` is served by the gateway and needs an explicit front-door
+  rule ahead of `^/clodia/`. The no-login mode is a front-door `/__clodia/session` route, gated
+  by the per-launch cookie. Remote access, and with it multi-user, is outside epic #759.
+- **Data layout.** It also has `run/`, `cache/`, `logs/`, `egress/spool/`, `app.toml` and
+  `.db-snapshots/`. The canonical table is in #750.
+- **Repository layout.** It also has `common/`, `egress/` and `tests/`. The Rust code is in
+  `app/src-tauri/src/`.
+- **Pinning the SDK.** Pin the version terra's agent-server runs today.
+- **Catch-up.** It is capped by each job's grace, up to 24 h (`scheduler.py:418-441`), except
+  for backups, which are caught up within the backfill horizon.
