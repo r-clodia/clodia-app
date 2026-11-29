@@ -62,30 +62,39 @@ This is the developer loop. Repeat until no card is left in **Pronto**:
 
 ## Credentials (least privilege)
 
-Developer agents use a **dedicated fine-grained GitHub token**. It can reach only
-`r-clodia/clodia-app` (contents, pull requests and workflows, all read/write) and
-`r-clodia/clodia-platform` (issues read/write). Never use the owner's own `gh` login or SSH key,
-which reach every repository of the account.
+Developer agents run as the macOS user `erreclaudea` and act on GitHub as the agent account
+**`clodiaolivau-r`**. Their credentials live in that user's secrets directory,
+`~/erre-claudia/secrets/` (override it with `CLODIA_SECRETS_DIR`):
+
+| File | What |
+|---|---|
+| `github-clodia-dev-token` | a **fine-grained** token of `clodiaolivau-r`, limited to `r-clodia/clodia-app` (contents, pull requests and workflows, all read/write) and `r-clodia/clodia-platform` (issues read/write) |
+| `trello-key`, `trello-token` | the Trello API key and token of the agent's Trello account, a member of the board |
+
+The `clodiaolivau-r` account itself has admin rights on most `r-clodia` repositories, so **never
+use its classic token, a `gh` login or an SSH key**: only the fine-grained token above.
 
 At the start of every shell:
 
 ```sh
 export CLODIA_AGENT=<your-name>
-export GH_TOKEN="$(security find-generic-password -s clodia-agents-github -a token -w)"
+S="${CLODIA_SECRETS_DIR:-$HOME/erre-claudia/secrets}"
+export GH_TOKEN="$(cat "$S/github-clodia-dev-token")"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0='!gh auth git-credential'
 gh config set git_protocol https
-gh api user -q .login >/dev/null || echo "GH_TOKEN not usable"
+test "$(gh api user -q .login)" = clodiaolivau-r || echo "GH_TOKEN is not the agent token"
 ```
 
-- **Clone and push over HTTPS only** (`gh repo clone r-clodia/clodia-app`). With `GH_TOKEN` set,
-  `gh` and git use the scoped token. Never use `git@github.com:` remotes.
+- **Clone and push over HTTPS only** (`gh repo clone r-clodia/clodia-app`). Never use
+  `git@github.com:` remotes.
 - **If GitHub refuses an operation for lack of permission**, do not look for another credential.
   Run `board.py block` with the exact permission missing.
-- **Things the scoped token cannot do** belong to the reviewer, who holds a broader credential:
-  merging, branch protection, archiving repositories and production hotfixes in the frozen old
-  repositories.
-- **Trello:** the credentials come from `TRELLO_KEY` and `TRELLO_TOKEN`, or from the Keychain
-  (`trello-api`).
+- **GitHub enforces the split of roles.**
+  - `main` is protected: one approving review is required, and only the reviewer (`ddbit`) can
+    merge.
+  - Agents open PRs as `clodiaolivau-r`; the reviewer approves them with a real GitHub review.
+  - The reviewer also holds every admin step: branch protection, archiving repositories,
+    hotfixes in the frozen old repositories.
 
 ## Rules
 
@@ -103,11 +112,10 @@ gh api user -q .login >/dev/null || echo "GH_TOKEN not usable"
 
 ## Review and merge (reviewer agent only)
 
-All agents push with the same GitHub account, and GitHub does not let an account approve its own
-PR. A review is therefore a **PR comment** that starts with `Review:`, and ends with one of these
-verdicts:
-- `LGTM`;
-- `CHANGES: <list>`.
+Developer agents open PRs as `clodiaolivau-r`. The reviewer (`ddbit`) answers with a GitHub
+review:
+- **Approve** (`gh pr review --approve`);
+- **Request changes** (`gh pr review --request-changes`), listing what to fix.
 
 The reviewer checks:
 1. the acceptance criteria covered by the PR;
@@ -124,6 +132,7 @@ Then:
   1. `board.py reviewed <card> lgtm`.
   2. `gh pr merge --squash --delete-branch`. If `main` moved, the reviewer rebases and waits for
      the CI again.
+     - **Exception:** PRs that import history (#748) are merged with `--merge`, never squashed.
   3. `board.py done <card>`. This command:
      - moves the card to `Released, versioned & done`;
      - comments on the GitHub issue with the PR link;
