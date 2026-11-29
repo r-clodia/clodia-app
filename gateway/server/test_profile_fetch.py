@@ -41,7 +41,9 @@ class ProfileFetchPortaIByteSuFile(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # resolve(): on macOS the temp dir lives under /var, a symlink to
+        # /private/var, and the verb answers with the resolved path.
+        self.root = Path(tmp.name).resolve()
         os.makedirs(self.root / "spawn-1", exist_ok=True)
         p = patch.object(M, "_SPAWNS_ROOT", str(self.root))
         p.start()

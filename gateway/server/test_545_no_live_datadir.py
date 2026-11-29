@@ -10,9 +10,9 @@ is exported in every agent's environment.
 
 Two walls, because they fail in different places:
 
-* the harness (`make test`) points every live-by-default path at a throw-away
-  directory, UNCONDITIONALLY — `?=` would inherit exactly the value that caused
-  the incident;
+* the harness (`scripts/run_suite.py`, behind `make test` and CI) points every
+  live-by-default path at a throw-away directory, UNCONDITIONALLY: inheriting
+  the environment would bring back exactly the value that caused the incident;
 * `state_paths` refuses the migration when the process is a test runner: the
   damaging half happens at IMPORT time (`whitelist.CONFIG_PATH`), i.e. before
   any test, any `setUp` or any guard assertion can run.
@@ -60,24 +60,23 @@ def _c_e(path: str) -> bool:
 
 
 class HarnessIsolationTests(unittest.TestCase):
-    """`make test` è l'unico modo in cui questa suite va eseguita (decision
-    record 34): è lì che l'isolamento deve essere scritto."""
+    """The suite runs only through `scripts/run_suite.py` (decision record 34;
+    `make test` and CI both call it since clodia-platform#748): that is where
+    the isolation must be written. It used to be the `export` lines of this
+    component's Makefile."""
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.makefile = (_REPO / "Makefile").read_text(encoding="utf-8")
-
-    def _export(self, var: str) -> str:
-        m = re.search(rf"^export\s+{var}\s*(\?=|:=|=)\s*(.+)$",
-                      self.makefile, re.M)
-        self.assertIsNotNone(m, f"{var} non è esportata da make test")
-        assert m is not None
-        self.assertNotEqual(
-            "?=", m.group(1),
-            f"{var} usa `?=`: in uno scratch di agente quella variabile È già "
-            f"impostata sulla datadir vera, e `?=` la eredita (clodia-platform"
-            f"#541). Serve `:=`.")
-        return m.group(2).strip()
+        sys.path.insert(0, str(_REPO.parent / "scripts"))
+        try:
+            import run_suite  # noqa: PLC0415
+        finally:
+            sys.path.pop(0)
+        # The inherited environment is the dangerous one: inside an agent's
+        # scratch these variables ARE the real data dir (clodia-platform#541).
+        cls.inherited = {var: default for var, default in LIVE_DEFAULTS.items()}
+        cls.env = run_suite.test_env(cls.inherited)
+        cls.sandbox = Path(cls.env["CLODIA_DATA"]).parent
 
     def test_every_live_default_is_overridden_by_make_test(self) -> None:
         for var in list(LIVE_DEFAULTS) + ["CLODIA_TOOLS_STATE_DIR",
@@ -85,11 +84,13 @@ class HarnessIsolationTests(unittest.TestCase):
                                           "CLODIA_AUDIT_KEY_DIR",
                                           "CLODIA_VAULT_DIR"]:
             with self.subTest(var=var):
-                valore = self._export(var)
-                self.assertNotIn("/datadir", valore)
-                self.assertTrue(
-                    valore.startswith("$(TEST_"),
-                    f"{var}={valore}: deve stare sotto la dir usa e getta")
+                valore = self.env.get(var)
+                self.assertIsNotNone(valore, f"{var} is not set by run_suite.test_env")
+                self.assertNotIn("/datadir", valore,
+                                 f"{var} inherits the real data dir: the override must be "
+                                 f"unconditional (clodia-platform#541)")
+                self.assertTrue(Path(valore).is_relative_to(self.sandbox),
+                                f"{var}={valore}: must live under the throw-away dir")
 
     def test_the_list_of_live_defaults_is_the_one_the_code_has(self) -> None:
         """L'elenco qui sopra non è una memoria: è ricavato dal sorgente.
@@ -97,7 +98,7 @@ class HarnessIsolationTests(unittest.TestCase):
         «Audit every test» (clodia-platform#545 §6) scritto una volta sola: la
         variabile che QUALCUNO aggiungerà domani con un default sotto
         `/datadir` arriva qui rossa, invece di arrivare in produzione come un
-        secondo #541. Il rimedio che il rosso chiede è una riga di Makefile.
+        secondo #541. Il rimedio che il rosso chiede è una riga in `scripts/run_suite.py`.
         """
         pattern = re.compile(
             r'environ\.get\(\s*"(CLODIA_[A-Z_]+)"\s*(?:,|\)\s*or)\s*"(/datadir[^"]*)"')
@@ -112,7 +113,7 @@ class HarnessIsolationTests(unittest.TestCase):
         self.assertEqual(
             sorted(trovate), sorted(LIVE_DEFAULTS),
             "LIVE_DEFAULTS non coincide con i default sotto /datadir che il "
-            "codice ha davvero: aggiungi la variabile qui E in `make test`")
+            "codice ha davvero: aggiungi la variabile qui E in scripts/run_suite.py")
         for var, default in trovate.items():
             with self.subTest(var=var):
                 self.assertEqual(LIVE_DEFAULTS[var], default)

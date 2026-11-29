@@ -1,12 +1,13 @@
 """Il controllo che rende rosso un bump di versione stantio.
 
+Ported from clodia-logic with the guard (clodia-platform#748); the version now
+lives in the root file `VERSION`.
+
 Il difetto che questi test descrivono è silenzioso: due PR indipendenti
-alzano `server/__init__.py` allo STESSO numero, git non segnala conflitto
+alzano `VERSION` allo STESSO numero, git non segnala conflitto
 (la riga finale è identica in entrambi i rami) e la seconda che entra
-pubblica una release col numero di quella prima. È successo davvero in questo
-repository il 27 set 2026: la #317 dichiarava `2.36.0` mentre la #318
-pubblicava quello stesso numero su `main`, e a vederlo è stato un agente
-rileggendo i diff — non una macchina.
+pubblica una release col numero di quella prima. È successo davvero sul
+6.198.0 — `git log` lo mostra ancora, mergiato dopo il 6.203.0.
 """
 
 import io
@@ -19,7 +20,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-from . import version_guard
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import version_guard  # noqa: E402
 
 
 class LeggeIlNumeroDalSorgente(unittest.TestCase):
@@ -27,56 +31,56 @@ class LeggeIlNumeroDalSorgente(unittest.TestCase):
     da `git show`, senza che quel commit sia mai in working tree."""
 
     def test_legge_la_versione_dal_sorgente(self):
-        sorgente = '__version__ = "2.34.0"\n\nPLATFORM_VERSION = "8.0"\n'
-        self.assertEqual(version_guard.read_version(sorgente), "2.34.0")
+        self.assertEqual(version_guard.read_version("6.204.0\n"), "6.204.0")
 
-    def test_non_confonde_platform_version_con_la_versione_del_componente(self):
-        """`PLATFORM_VERSION` sta nello stesso file ed è un altro numero: se il
-        controllo leggesse quello, confronterebbe due costanti che non si
-        muovono a ogni PR e sarebbe verde per sempre."""
-        sorgente = 'PLATFORM_VERSION = "8.0"\n__version__ = "2.34.0"\n'
-        self.assertEqual(version_guard.read_version(sorgente), "2.34.0")
+    def test_ignora_spazi_e_righe_vuote_intorno(self):
+        self.assertEqual(version_guard.read_version("\n  0.1.0  \n\n"), "0.1.0")
 
     def test_sorgente_senza_versione_e_un_errore_non_un_default(self):
         with self.assertRaises(ValueError):
-            version_guard.read_version("PLATFORM_VERSION = \"8.0\"\n")
+            version_guard.read_version("\n")
+
+    def test_due_righe_sono_un_errore(self):
+        """Un `VERSION` con due numeri non dice quale vale."""
+        with self.assertRaises(ValueError):
+            version_guard.read_version("0.1.0\n0.2.0\n")
 
 
 class ConfrontaLeVersioni(unittest.TestCase):
     def test_stesso_numero_non_passa(self):
-        """Il caso di clodia-platform#416, quello che git non vede."""
-        self.assertFalse(version_guard.is_newer("2.34.0", "2.34.0"))
+        """Il caso di #405, quello che git non vede."""
+        self.assertFalse(version_guard.is_newer("6.204.0", "6.204.0"))
 
     def test_numero_piu_basso_non_passa(self):
-        self.assertFalse(version_guard.is_newer("2.33.0", "2.34.0"))
+        self.assertFalse(version_guard.is_newer("6.203.0", "6.204.0"))
 
     def test_numero_piu_alto_passa(self):
-        self.assertTrue(version_guard.is_newer("2.35.0", "2.34.0"))
-        self.assertTrue(version_guard.is_newer("2.34.1", "2.34.0"))
-        self.assertTrue(version_guard.is_newer("3.0.0", "2.34.0"))
+        self.assertTrue(version_guard.is_newer("6.205.0", "6.204.0"))
+        self.assertTrue(version_guard.is_newer("6.204.1", "6.204.0"))
+        self.assertTrue(version_guard.is_newer("7.0.0", "6.204.0"))
 
     def test_confronto_numerico_non_lessicografico(self):
-        """Con le stringhe "2.99.0" > "2.100.0": esattamente la fascia di
-        numeri in cui vive questo repo (2.3x)."""
-        self.assertTrue(version_guard.is_newer("2.100.0", "2.99.0"))
-        self.assertFalse(version_guard.is_newer("2.99.0", "2.100.0"))
+        """Con le stringhe "6.99.0" > "6.100.0": esattamente la fascia di
+        numeri in cui vive questo repo (6.2xx)."""
+        self.assertTrue(version_guard.is_newer("6.100.0", "6.99.0"))
+        self.assertFalse(version_guard.is_newer("6.99.0", "6.100.0"))
 
     def test_componenti_mancanti_valgono_zero(self):
-        self.assertFalse(version_guard.is_newer("2.34", "2.34.0"))
-        self.assertTrue(version_guard.is_newer("2.35", "2.34.0"))
+        self.assertFalse(version_guard.is_newer("6.204", "6.204.0"))
+        self.assertTrue(version_guard.is_newer("6.205", "6.204.0"))
 
     def test_versione_malformata_e_un_errore(self):
         with self.assertRaises(ValueError):
-            version_guard.is_newer("2.34.0-rc1", "2.34.0")
+            version_guard.is_newer("6.204.0-rc1", "6.204.0")
 
 
 class LaRigaDiComando(unittest.TestCase):
     """Quello che la CI esegue davvero: due file, un exit code."""
 
     def _file(self, versione):
-        fd, path = tempfile.mkstemp(suffix=".py")
+        fd, path = tempfile.mkstemp()
         with os.fdopen(fd, "w") as f:
-            f.write(f'__version__ = "{versione}"\nPLATFORM_VERSION = "8.0"\n')
+            f.write(f"{versione}\n")
         self.addCleanup(os.unlink, path)
         return path
 
@@ -89,12 +93,12 @@ class LaRigaDiComando(unittest.TestCase):
         return codice, out.getvalue()
 
     def test_bump_stantio_esce_rosso_e_dice_i_due_numeri(self):
-        codice, testo = self._esegui(head="2.34.0", base="2.34.0")
+        codice, testo = self._esegui(head="6.204.0", base="6.204.0")
         self.assertEqual(codice, 1)
-        self.assertIn("2.34.0", testo)
+        self.assertIn("6.204.0", testo)
 
     def test_bump_regolare_esce_verde(self):
-        codice, _ = self._esegui(head="2.35.0", base="2.34.0")
+        codice, _ = self._esegui(head="6.205.0", base="6.204.0")
         self.assertEqual(codice, 0)
 
     def test_base_illeggibile_esce_rosso(self):
@@ -102,7 +106,7 @@ class LaRigaDiComando(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(out):
             codice = version_guard.main(
-                ["--base", "/non/esiste/__init__.py", "--head", self._file("2.35.0")]
+                ["--base", "/non/esiste/VERSION", "--head", self._file("6.205.0")]
             )
         self.assertEqual(codice, 1)
 
@@ -127,10 +131,9 @@ class PrendeLaBaseDalBranchDiDestinazione(unittest.TestCase):
         )
 
     def _scrivi_versione(self, radice, versione):
-        path = os.path.join(radice, "server", "__init__.py")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        path = os.path.join(radice, "VERSION")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(f'__version__ = "{versione}"\nPLATFORM_VERSION = "8.0"\n')
+            f.write(f"{versione}\n")
         return path
 
     def _clone_con_origin_a(self, versione_su_main):
@@ -157,44 +160,44 @@ class PrendeLaBaseDalBranchDiDestinazione(unittest.TestCase):
                     "--repo",
                     clone,
                     "--head",
-                    os.path.join(clone, "server", "__init__.py"),
+                    os.path.join(clone, "VERSION"),
                 ]
             )
         return codice, out.getvalue()
 
     def test_stesso_numero_del_branch_di_destinazione_esce_rosso(self):
         """Il caso che git non vede: due PR sullo stesso numero."""
-        clone = self._clone_con_origin_a("2.34.0")
-        self._scrivi_versione(clone, "2.34.0")
+        clone = self._clone_con_origin_a("6.204.0")
+        self._scrivi_versione(clone, "6.204.0")
         codice, testo = self._esegui(clone)
         self.assertEqual(codice, 1)
-        self.assertIn("2.34.0", testo)
+        self.assertIn("6.204.0", testo)
 
     def test_numero_piu_alto_esce_verde(self):
-        clone = self._clone_con_origin_a("2.34.0")
-        self._scrivi_versione(clone, "2.35.0")
+        clone = self._clone_con_origin_a("6.204.0")
+        self._scrivi_versione(clone, "6.205.0")
         codice, _ = self._esegui(clone)
         self.assertEqual(codice, 0)
 
     def test_vede_il_branch_com_e_ADESSO_non_da_dove_e_partito_il_branch(self):
-        """Il cuore del difetto: il clone è fermo a 2.34.0, ma nel frattempo
-        su `main` è entrata la PR che ha preso 2.35.0. Un confronto contro il
+        """Il cuore del difetto: il clone è fermo a 6.204.0, ma nel frattempo
+        su `main` è entrata la PR che ha preso 6.205.0. Un confronto contro il
         punto di partenza direbbe verde; il fetch dice rosso."""
-        clone = self._clone_con_origin_a("2.34.0")
-        self._scrivi_versione(clone, "2.35.0")
+        clone = self._clone_con_origin_a("6.204.0")
+        self._scrivi_versione(clone, "6.205.0")
         origin = os.path.join(os.path.dirname(clone), "origin")
-        self._scrivi_versione(origin, "2.35.0")
+        self._scrivi_versione(origin, "6.205.0")
         self._git("commit", "--quiet", "-am", "l'altra PR entra per prima", cwd=origin)
         codice, testo = self._esegui(clone)
         self.assertEqual(codice, 1)
-        self.assertIn("2.35.0", testo)
+        self.assertIn("6.205.0", testo)
 
     def test_ref_inesistente_esce_rosso_e_non_verde(self):
         """Fail-closed anche qui: se il fetch non riesce, il confronto non si
         può fare, e un guard che in quel caso dichiara verde insegna a fidarsi
         di un controllo che non ha controllato niente."""
-        clone = self._clone_con_origin_a("2.34.0")
-        self._scrivi_versione(clone, "2.35.0")
+        clone = self._clone_con_origin_a("6.204.0")
+        self._scrivi_versione(clone, "6.205.0")
         codice, testo = self._esegui(clone, ref="ramo-che-non-esiste")
         self.assertEqual(codice, 1)
         self.assertIn("::error::", testo)
@@ -203,52 +206,40 @@ class PrendeLaBaseDalBranchDiDestinazione(unittest.TestCase):
 class IlGuardEAgganciatoAllaCI(unittest.TestCase):
     """Il guard è inerte finché qualcosa lo esegue: questo è quel qualcosa.
 
-    Prima di clodia-platform#415 in questo repository il guard non esisteva
-    affatto, e in `clodia-logic` esisteva ma **nessuna macchina lo invocava**.
-    Il risultato è lo stesso, e si è visto sul `2.36.0`. L'aggancio vive nel
-    `Makefile` e non in un workflow perché la credenziale con cui gli agenti
-    pubblicano non ha lo scope `workflow` di GitHub e il remoto rifiuta ogni
-    push che tocchi `.github/workflows/` (decisione dell'owner, 23 ago 2026):
-    `make test` è il comando che la CI esegue davvero, ed è l'unico punto
-    agganciabile da questo lato.
-
-    Questi controlli sono statici di proposito: `make` non è installato
-    ovunque giri la suite, e ciò che deve restare vero è il cablaggio.
+    Prima di clodia-platform#415 il modulo esisteva, i suoi test erano verdi e
+    **nessuna macchina lo invocava**. In clodia-app l'aggancio è il job
+    `version` di `.github/workflows/ci.yml` (clodia-platform#748). Controlli
+    statici di proposito: ciò che deve restare vero è il cablaggio.
     """
 
-    MAKEFILE = pathlib.Path(__file__).resolve().parent.parent / "Makefile"
+    CI = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
 
-    def _testo(self):
-        return self.MAKEFILE.read_text(encoding="utf-8")
-
-    def _ricetta(self, target):
-        """Le righe di ricetta di un target (quelle che iniziano con TAB)."""
-        testo = self._testo()
-        trovato = re.search(rf"^{target}:[^\n]*\n((?:\t[^\n]*\n?)*)", testo, re.MULTILINE)
-        self.assertIsNotNone(trovato, f"il Makefile non definisce il target `{target}`")
+    def _job(self):
+        testo = self.CI.read_text(encoding="utf-8")
+        trovato = re.search(r"(?ms)^  version:\n(.*?)(?=^  \S|\Z)", testo)
+        self.assertIsNotNone(trovato, "ci.yml non definisce il job `version`")
         return trovato.group(1)
 
-    def test_make_test_dipende_dal_controllo_di_versione(self):
-        """Senza questa dipendenza il guard torna a non girare mai: la CI
-        invoca `make test` e nient'altro."""
-        trovato = re.search(r"^test:([^\n]*)", self._testo(), re.MULTILINE)
-        self.assertIsNotNone(trovato, "il Makefile non definisce il target `test`")
-        self.assertIn("version-check", trovato.group(1).split())
-
-    def test_il_controllo_invoca_il_guard(self):
-        self.assertIn("server.version_guard", self._ricetta("version-check"))
+    def test_il_job_invoca_il_guard(self):
+        self.assertIn("scripts/version_guard.py", self._job())
 
     def test_confronta_il_branch_di_destinazione_al_momento_della_run(self):
         """`--base-ref` e non un file preso dal punto di partenza del branch:
         è nell'intervallo fra i due che entra la PR che collide."""
-        self.assertIn("--base-ref", self._ricetta("version-check"))
+        self.assertIn("--base-ref", self._job())
 
-    def test_fuori_da_una_pull_request_non_confronta_niente(self):
-        """`GITHUB_BASE_REF` è valorizzato solo nelle run di `pull_request`.
-        Senza questa condizione, `make test` in locale pretenderebbe la rete e
-        i push su `main` confronterebbero `main` con sé stesso, cioè rosso
-        sempre."""
-        self.assertIn("GITHUB_BASE_REF", self._ricetta("version-check"))
+    def test_chiede_anche_il_controllo_sulle_altre_pr_aperte(self):
+        self.assertIn("--open-prs", self._job())
+
+    def test_gira_solo_sulle_pull_request(self):
+        """Su un push a `main` il confronto sarebbe `main` con sé stesso."""
+        self.assertIn("github.event_name == 'pull_request'", self._job())
+
+    def test_il_token_e_in_sola_lettura_e_passato_al_passo(self):
+        workflow = self.CI.read_text(encoding="utf-8")
+        self.assertRegex(workflow, r"(?m)^\s+pull-requests:\s*read\s*$")
+        self.assertNotRegex(workflow, r"(?m)^\s+pull-requests:\s*write")
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", self._job())
 
 
 class IlRepositoryPassaIlProprioControllo(unittest.TestCase):
@@ -298,7 +289,7 @@ class FakeGitHub:
         version = self.prs[number]
         if version is None:
             raise version_guard.ApiError("HTTP 404 from " + url)
-        return f'__version__ = "{version}"\nPLATFORM_VERSION = "8.0"\n'
+        return f"{version}\n"
 
 
 def _quiet(fn, *args, **kwargs):
@@ -327,7 +318,7 @@ class ReadsTheOpenPullRequests(unittest.TestCase):
         claims, _ = _quiet(version_guard.claimed_versions, REPO, "main", 11, gh, API)
         self.assertEqual(claims, {10: "1.3.0", 12: "1.5.0"})
         self.assertFalse(any("ref=sha11" in c for c in gh.calls))
-        self.assertTrue(any(c.endswith("contents/server/__init__.py?ref=sha10") for c in gh.calls))
+        self.assertTrue(any(c.endswith("contents/VERSION?ref=sha10") for c in gh.calls))
 
     def test_an_unreadable_pr_is_a_warning_not_a_failure(self):
         """Somebody else's malformed branch must not block this PR."""
@@ -451,25 +442,6 @@ class TheHttpLayer(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
             self.assertEqual(version_guard._fetch("https://api.example/x", "tok", "raw"), "body")
         self.assertEqual(seen, {"auth": "Bearer tok", "accept": "raw"})
-
-
-class TheOpenPrCheckIsWiredIntoCi(unittest.TestCase):
-    """Static on purpose, like `IlGuardEAgganciatoAllaCI`: what must stay true
-    is the wiring, and an unwired check is code that no machine runs."""
-
-    ROOT = pathlib.Path(__file__).resolve().parent.parent
-
-    def test_version_check_asks_for_the_open_pr_check(self):
-        recipe = re.search(r"^version-check:[^\n]*\n((?:\t[^\n]*\n?)*)",
-                           (self.ROOT / "Makefile").read_text(encoding="utf-8"), re.MULTILINE)
-        self.assertIsNotNone(recipe)
-        self.assertIn("--open-prs", recipe.group(1))
-
-    def test_the_workflow_grants_read_access_and_passes_the_token(self):
-        workflow = (self.ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
-        self.assertRegex(workflow, r"(?m)^\s+pull-requests:\s*read\s*$")
-        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", workflow)
-        self.assertNotRegex(workflow, r"(?m)^\s+pull-requests:\s*write")
 
 
 if __name__ == "__main__":

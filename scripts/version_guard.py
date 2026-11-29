@@ -1,36 +1,25 @@
-"""`__version__` deve essere più alto di quello che c'è già su `main`.
+"""`VERSION` must be higher than what the target branch holds right now.
 
-Perché serve un controllo eseguibile e non una convenzione. Due PR aperte
-nello stesso giorno partono dallo stesso `main` e alzano entrambe
-`server/__init__.py` allo stesso numero. Al merge git NON segnala conflitto:
-la riga di partenza è identica e quella di arrivo pure, quindi non c'è niente
-da risolvere. La seconda PR che entra pubblica una release col numero della
-prima, e il difetto si scopre dopo, guardando `git log` — è successo sul
-6.198.0, mergiato dopo il 6.203.0.
+Why an executable check and not a convention. Two PRs opened the same day start
+from the same `main` and bump `VERSION` to the same number. At merge git reports
+NO conflict: the starting line is identical and so is the final one, so there
+is nothing to resolve. The second PR to land ships a release with the first
+one's number, and the defect shows up later in `git log`. It happened on
+clodia-logic 6.198.0, merged after 6.203.0.
 
-Il confronto va fatto contro `origin/main` AL MOMENTO DELLA RUN, non contro
-il punto da cui il branch è partito: è esattamente nell'intervallo fra i due
-che l'altra PR entra.
+The comparison is against `origin/<base>` AT RUN TIME, not against the point
+the branch started from: the other PR lands exactly in that interval.
 
-Uso in CI: lo invoca il target `version-check` del `Makefile`, che `make test`
-ha come prerequisito — ed è `make test` ciò che `.github/workflows/tests.yml`
-esegue a ogni pull request.
+Ported from clodia-logic `server/version_guard.py` when the three components
+merged into clodia-app (clodia-platform#748). The app has one version, in the
+root file `VERSION` (plain text, e.g. `0.1.0`). CI runs it in the `version`
+job of `.github/workflows/ci.yml`, on pull requests only:
 
-    python3 -m server.version_guard --base-ref "$GITHUB_BASE_REF"
+    python3 scripts/version_guard.py --base-ref "$GITHUB_BASE_REF" --open-prs
 
-L'aggancio sta nel `Makefile` e non in un workflow dedicato per una ragione
-che non è di gusto: la credenziale con cui gli agenti pubblicano non ha lo
-scope `workflow` di GitHub, e il remoto rifiuta qualunque push che tocchi
-`.github/workflows/` (decisione dell'owner del 23 ago 2026 — dare quello scope
-a un robot significa dargli di eseguire codice arbitrario dove si vedono i
-secret del repository). Fino a clodia-platform#415 questo docstring rimandava
-a un `.github/workflows/version.yml` che nessuno poteva scrivere: il guard è
-rimasto scritto e inerte per settimane, e nel frattempo le collisioni sono
-continuate.
-
-Fuori da una run di `pull_request` il target non confronta niente: in locale
-non c'è nulla contro cui confrontarsi e sui push a `main` il confronto sarebbe
-`main` contro sé stesso, cioè rosso sempre.
+Outside a `pull_request` run nothing is compared: locally there is nothing to
+compare against, and on pushes to `main` the comparison would be `main` against
+itself, i.e. always red.
 """
 
 from __future__ import annotations
@@ -45,13 +34,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-#: Il file che tiene la versione di QUESTO componente. Assoluto e derivato da
-#: `__file__`: la CI lo invoca dalla radice del repo, i test da dove capita.
-VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "__init__.py")
-
-#: `^__version__` ancorato a inizio riga: nello stesso file vive anche
-#: `PLATFORM_VERSION`, che è il tag collettivo e non si muove a ogni PR.
-_VERSION_RE = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.MULTILINE)
+#: The file that holds the app version. Absolute and derived from `__file__`
+#: (`scripts/..`): CI runs this from the repo root, the tests from anywhere.
+VERSION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION")
 
 # SHORTCUT: solo numeri e punti (`6.204.0`). Regge finché questo repo numera
 #           così, che è come ha sempre numerato. Se un giorno servono le
@@ -62,15 +47,13 @@ _NUMERO_RE = re.compile(r"^\d+(\.\d+)*$")
 
 
 def read_version(sorgente: str) -> str:
-    """La versione dichiarata nel TESTO di `server/__init__.py`.
-
-    Sul testo e non sull'import, perché la versione di `origin/main` arriva da
-    `git show` e quel commit non è in working tree.
-    """
-    trovato = _VERSION_RE.search(sorgente)
-    if not trovato:
-        raise ValueError("nessun `__version__` dichiarato nel sorgente")
-    return trovato.group(1)
+    """The version in the TEXT of `VERSION`: one line, surrounding whitespace
+    ignored. From the text because the version of `origin/<base>` comes from
+    `git show`, and that commit is not in the working tree."""
+    righe = [r.strip() for r in sorgente.splitlines() if r.strip()]
+    if len(righe) != 1:
+        raise ValueError("`VERSION` must contain exactly one non-empty line")
+    return righe[0]
 
 
 def parse_version(valore: str) -> tuple[int, ...]:
@@ -98,11 +81,11 @@ def _versione_del_file(path: str) -> str:
 
 #: Il path del file di versione DENTRO il repository, per leggerlo da un commit
 #: che non è in working tree. Distinto da `VERSION_FILE`, che è il path su disco.
-PATH_NEL_REPO = "server/__init__.py"
+PATH_NEL_REPO = "VERSION"
 
 
 def sorgente_dal_ref(ref: str, repo: str = ".") -> str:
-    """Il testo di `server/__init__.py` come sta ORA sul branch `ref`.
+    """Il testo di `VERSION` come sta ORA sul branch `ref`.
 
     Il fetch fa parte del controllo e non è un dettaglio dell'invocazione: in
     CI il checkout è superficiale e `origin/<base>` non è nemmeno presente, per
@@ -199,7 +182,7 @@ def claimed_versions(repo, base, own_number, fetch, api=GITHUB_API, path=PATH_NE
 
     Listing the PRs is fail-closed (raises `ApiError`). A single PR whose file
     cannot be read or parsed is skipped with a warning instead: that input comes
-    from somebody else's branch, and a malformed `__version__` there must not
+    from somebody else's branch, and a malformed `VERSION` there must not
     make an unrelated PR unmergeable.
     """
     claims = {}
@@ -287,7 +270,7 @@ def check_open_prs(head, base_version, base_ref, env, fetch=None) -> int:
         owners = ", ".join(f"#{n}" for n in older)
         free = suggest_free(head, base_version, list(claims.values()))
         print(
-            f"::error::__version__ {head} is already declared by open PR {owners} "
+            f"::error::VERSION {head} is already declared by open PR {owners} "
             f"towards {base_ref}. The lower PR number keeps it: re-bump this PR "
             f"(first free: {free})."
         )
@@ -296,10 +279,10 @@ def check_open_prs(head, base_version, base_ref, env, fetch=None) -> int:
         print(f"::warning::#{n} also declares {head}; it is newer than #{number} "
               f"and its own check asks it to re-bump")
     if newer:
-        print(f"__version__ {head}: #{number} is the oldest open PR declaring it "
+        print(f"VERSION {head}: #{number} is the oldest open PR declaring it "
               f"towards {base_ref}, so it keeps it: ok")
     else:
-        print(f"__version__ {head} not claimed by the other {len(claims)} open "
+        print(f"VERSION {head} not claimed by the other {len(claims)} open "
               f"PR(s) towards {base_ref}: ok")
     return 0
 
@@ -309,8 +292,8 @@ def main(argv: list[str] | None = None) -> int:
     da_dove = parser.add_mutually_exclusive_group(required=True)
     da_dove.add_argument(
         "--base",
-        help="sorgente di `server/__init__.py` come sta su origin/main "
-        "(prodotto da `git show origin/main:server/__init__.py`)",
+        help="a file holding the base version "
+        "(e.g. produced by `git show origin/main:VERSION`)",
     )
     da_dove.add_argument(
         "--base-ref",
@@ -362,14 +345,14 @@ def main(argv: list[str] | None = None) -> int:
     dove = f"origin/{args.base_ref}" if args.base_ref else "origin/main"
     if not piu_alta:
         print(
-            f"::error::__version__ del branch è {head}, su {dove} è già "
+            f"::error::VERSION del branch è {head}, su {dove} è già "
             f"{base}: il bump è stantio. Rileggi la versione su {dove} e "
             f"ri-bumpa da lì — al merge git non segnalerebbe conflitto e la "
             f"release uscirebbe con un numero già usato."
         )
         return 1
 
-    print(f"__version__ {head} > {base} su {dove}: ok")
+    print(f"VERSION {head} > {base} su {dove}: ok")
     if args.open_prs:
         return check_open_prs(head, base, args.base_ref, os.environ)
     return 0
