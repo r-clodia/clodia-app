@@ -1,0 +1,125 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+# Read-only token. `pull-requests: read` lets the version job list the other
+# open PRs and read the version each one declares (clodia-platform#355).
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  python:
+    name: ${{ matrix.component }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14, windows-2022]
+        component: [gateway, orchestrator]
+        # Minimum number of EXECUTED tests (clodia-platform#263): a suite that
+        # does not load exits 0 with nothing collected. Floors carried over
+        # from the old repos: 1250 for clodia-logic (measured 1304 on
+        # 23 Aug 2026) and 1150 for clodia-tools (measured 1181). Windows
+        # runs in ratchet mode against ci/windows-baseline.json until #774.
+        include:
+          - component: orchestrator
+            min: 1250
+          - component: gateway
+            min: 1150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ${{ matrix.component }}/requirements.txt
+      # The requirements file and not a list written here: CI installs what
+      # the component declares, pins included.
+      - name: dependencies as the component declares them
+        run: pip install -r ${{ matrix.component }}/requirements.txt
+      - name: suite, outcome and executed-test count
+        if: runner.os != 'Windows'
+        run: python scripts/run_suite.py ${{ matrix.component }} --min ${{ matrix.min }}
+      - name: suite against the Windows baseline (ratchet until #774)
+        if: runner.os == 'Windows'
+        run: python scripts/run_suite.py ${{ matrix.component }} --baseline ci/windows-baseline.json
+
+  web:
+    name: web (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14, windows-2022]
+    defaults:
+      run:
+        working-directory: web
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # `npm ci` and not `npm install`: exactly the committed lock.
+      - name: dependencies from the lock
+        run: npm ci
+      # svelte-check plus every guard in web/scripts. The last guard of the
+      # chain (check-guards-wired.mjs) fails if a guard exists and is not wired.
+      - name: svelte-check and guards
+        run: npm run check
+      - name: build
+        run: npm run build
+
+  brand-assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pillow
+        run: pip install --quiet 'Pillow>=10,<12'
+      # A brand asset updated by hand (skipping the re-encode that strips
+      # EXIF/C2PA and non-standard chunks), or a PNG with metadata or bytes
+      # after IEND, fails here (clodia-platform#101).
+      - name: assets match the master and carry no metadata
+        run: python3 scripts/gen-brand-assets.py --check
+
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: repository scripts (version guard, suite runner)
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # VERSION above the base branch NOW, and not already declared by another
+      # open PR towards the same base (clodia-platform#355, #415).
+      - name: VERSION bumped and not claimed by another open PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/version_guard.py --base-ref "$GITHUB_BASE_REF" --open-prs
