@@ -5,7 +5,8 @@ Every agent moves cards through this script, so the board stays consistent:
 claims are labels ``agent:<name>`` plus a comment, unblocking reads the
 "Blocked by" line of the card and the state of the GitHub issues.
 
-Credentials: TRELLO_KEY / TRELLO_TOKEN, or the macOS Keychain items
+Credentials: TRELLO_KEY / TRELLO_TOKEN, else the files trello-key / trello-token in
+CLODIA_SECRETS_DIR (default ~/erre-claudia/secrets), else the macOS Keychain items
 ``trello-api``/``key`` and ``trello-api``/``token``. Agent name: CLODIA_AGENT.
 """
 from __future__ import annotations
@@ -34,17 +35,24 @@ TO_MERGE = "pr ready to merge"
 DONE = "Released, versioned & done"
 
 
+SECRETS_DIR = os.environ.get("CLODIA_SECRETS_DIR", os.path.expanduser("~/erre-claudia/secrets"))
+
+
 def _secret(env: str, account: str) -> str:
     value = os.environ.get(env)
     if value:
         return value
+    path = os.path.join(SECRETS_DIR, f"trello-{account}")
+    if os.path.isfile(path):
+        with open(path) as f:
+            return f.read().strip()
     try:
         return subprocess.run(
             ["security", "find-generic-password", "-s", "trello-api", "-a", account, "-w"],
             capture_output=True, text=True, check=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        sys.exit(f"missing Trello credential: set {env} or the Keychain item trello-api/{account}")
+        sys.exit(f"missing Trello credential: set {env}, or create {path}, or the Keychain item trello-api/{account}")
 
 
 KEY = _secret("TRELLO_KEY", "key")
