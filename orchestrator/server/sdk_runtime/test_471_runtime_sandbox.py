@@ -40,7 +40,7 @@ class SandboxPrepareTests(unittest.TestCase):
         for p in (patch.object(S, "_SANDBOX_UID_BASE", 20000),
                   patch.object(S, "_SANDBOX_GID_BASE", 22000),
                   patch.object(S, "_SANDBOX_KINDS", {"*"}),
-                  patch.object(S, "_IS_ROOT", True),
+                  patch.object(S, "_running_as_root", lambda: True),
                   patch.object(S, "_SANDBOX_WRAPPER", str(self.wrapper)),
                   patch.object(S, "_uids_in_use", set()),
                   patch("shutil.which", lambda n: f"/usr/bin/{n}")):
@@ -75,7 +75,7 @@ class SandboxPrepareTests(unittest.TestCase):
             S._sandbox_prepare("segretario", None, "opencode")
 
     def test_fails_closed_when_not_root(self) -> None:
-        with patch.object(S, "_IS_ROOT", False):
+        with patch.object(S, "_running_as_root", lambda: False):
             with self.assertRaises(S.SandboxUnavailable):
                 S._sandbox_prepare("segretario", self.spawn, "opencode")
 
@@ -144,12 +144,14 @@ class ObservabilitySecretsTests(unittest.TestCase):
     def test_langfuse_keys_never_reach_a_spawn(self) -> None:
         with patch.dict(os.environ, {"LANGFUSE_SECRET_KEY": "s", "LANGFUSE_PUBLIC_KEY": "p",
                                      "LANGFUSE_HOST": "h", "PATH": "/usr/bin"}):
-            env = S._inherited_spawn_env()
+            env = S.spawn_env(os.environ, "clodia-1", home="/tmp/spawn")
         self.assertFalse([k for k in env if k.startswith("LANGFUSE_")])
 
-    def test_the_claude_child_env_drops_them_too(self) -> None:
+    def test_the_claude_child_env_is_built_by_allowlist_too(self) -> None:
+        """Since #770 the Claude runtime starts from `spawn_env(os.environ, …)`
+        like codex and opencode: LANGFUSE_* is not in the allowlist."""
         src = Path(S.__file__).read_text(encoding="utf-8")
-        self.assertIn("_drop_observability_secrets(child_env)", src)
+        self.assertIn("child_env = spawn_env(os.environ,", src)
 
 
 @unittest.skipUnless(os.name == "posix" and hasattr(os, "getuid") and os.getuid() == 0
