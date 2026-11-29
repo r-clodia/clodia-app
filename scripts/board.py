@@ -5,7 +5,7 @@ Every agent moves cards through this script, so the board stays consistent:
 claims are labels ``agent:<name>`` plus a comment, unblocking reads the
 "Blocked by" line of the card and the state of the GitHub issues.
 
-Credentials: TRELLO_KEY / TRELLO_TOKEN, else the files trello-key / trello-token in
+Credentials: TRELLO_KEY / TRELLO_TOKEN, else the files trello-apikey (or trello-key) / trello-token in
 CLODIA_SECRETS_DIR (default ~/erre-claudia/secrets), else the macOS Keychain items
 ``trello-api``/``key`` and ``trello-api``/``token``. Agent name: CLODIA_AGENT.
 """
@@ -42,10 +42,12 @@ def _secret(env: str, account: str) -> str:
     value = os.environ.get(env)
     if value:
         return value
-    path = os.path.join(SECRETS_DIR, f"trello-{account}")
-    if os.path.isfile(path):
-        with open(path) as f:
-            return f.read().strip()
+    names = {"key": ("trello-apikey", "trello-key"), "token": ("trello-token",)}[account]
+    for name in names:
+        path = os.path.join(SECRETS_DIR, name)
+        if os.path.isfile(path):
+            with open(path) as f:
+                return f.read().strip()
     try:
         return subprocess.run(
             ["security", "find-generic-password", "-s", "trello-api", "-a", account, "-w"],
