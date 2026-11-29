@@ -3,6 +3,11 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.1.3 · 2026-11-29
+
+- AGENTS.md: the local workflow excludes GitHub only; package registries and tool
+  downloads are allowed.
+
 ## 0.1.2 · 2026-11-29
 
 - AGENTS.md: agents whose session runs as `davide` read the Trello credentials from

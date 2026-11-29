@@ -31,6 +31,11 @@ There are two roles:
 - **The issues are a copy.** The originals live in r-clodia/clodia-platform; the reviewer
   refreshes the copy. If an issue seems wrong or incomplete, comment on the Trello card. The
   reviewer carries it to GitHub.
+- **"Local" excludes GitHub only, not the network.** You may download tools and dependencies:
+  PyPI, the npm registry, nodejs.org, Hugging Face. Install what you need in your own user
+  (`uv` with `curl -LsSf https://astral.sh/uv/install.sh | sh`, Node 24 under `~/.local`), and
+  resolve versions and hashes online when an issue asks for it. Checks that only exist on
+  GitHub (hosted CI) belong to the reviewer; they never block your branch.
 - **You need no GitHub credential and no `gh`.** Do not use any GitHub token or SSH key, even if
   you find one. Trello is the only network service you use: `board.py` reads `TRELLO_KEY` and
   `TRELLO_TOKEN`, or the files `trello-apikey` and `trello-token` in
