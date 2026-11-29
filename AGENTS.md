@@ -40,6 +40,7 @@ This is the developer loop. Repeat until no card is left in **Pronto**:
    - Claim it: `python3 scripts/board.py claim <card>`.
 3. **Clean checkout.** Always start from a fresh clone in a new directory; never reuse another
    agent's directory.
+   With the credentials of "Credentials (least privilege)" exported:
    ```sh
    WORK=$(mktemp -d)/clodia-app && gh repo clone r-clodia/clodia-app "$WORK" && cd "$WORK"
    git checkout -b <issue>-<slug>        # e.g. 748-merge-history
@@ -58,6 +59,33 @@ This is the developer loop. Repeat until no card is left in **Pronto**:
    - Then run `python3 scripts/board.py review <card> <pr-url>`. Your work on this issue ends
      here: **do not merge**. The reviewer takes it from `pr to be reviewed`.
 6. **Clean up.** Delete your working directory and go back to step 1.
+
+## Credentials (least privilege)
+
+Developer agents use a **dedicated fine-grained GitHub token**. It can reach only
+`r-clodia/clodia-app` (contents, pull requests and workflows, all read/write) and
+`r-clodia/clodia-platform` (issues read/write). Never use the owner's own `gh` login or SSH key,
+which reach every repository of the account.
+
+At the start of every shell:
+
+```sh
+export CLODIA_AGENT=<your-name>
+export GH_TOKEN="$(security find-generic-password -s clodia-agents-github -a token -w)"
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0='!gh auth git-credential'
+gh config set git_protocol https
+gh api user -q .login >/dev/null || echo "GH_TOKEN not usable"
+```
+
+- **Clone and push over HTTPS only** (`gh repo clone r-clodia/clodia-app`). With `GH_TOKEN` set,
+  `gh` and git use the scoped token. Never use `git@github.com:` remotes.
+- **If GitHub refuses an operation for lack of permission**, do not look for another credential.
+  Run `board.py block` with the exact permission missing.
+- **Things the scoped token cannot do** belong to the reviewer, who holds a broader credential:
+  merging, branch protection, archiving repositories and production hotfixes in the frozen old
+  repositories.
+- **Trello:** the credentials come from `TRELLO_KEY` and `TRELLO_TOKEN`, or from the Keychain
+  (`trello-api`).
 
 ## Rules
 
@@ -106,15 +134,16 @@ Then:
 
 ## Privileged actions
 
-The issues used to list "Owner actions". They are now done by the agent implementing the issue,
-with the shared credential:
+The issues list "Privileged actions". They are split between the two roles, according to what
+each credential allows:
 - pushing to `main` through a PR (developer agents) and merging it (reviewer only);
 - pushing history and tags;
-- branch protection, through `gh api repos/r-clodia/clodia-app/branches/main/protection`;
-- archiving repositories, at the end of #758.
-
-Pushing files under `.github/workflows/` needs the `workflow` scope on the GitHub token. If a
-push is refused for that reason, it is a one-time setup gap: see below.
+- **developer agents:** pushing branches, including files under `.github/workflows/` (the scoped
+  token has the Workflows permission), and pushing history and tags in #748;
+- **the reviewer:** branch protection
+  (`gh api repos/r-clodia/clodia-app/branches/main/protection`), merges, archiving repositories at
+  the end of #758, and hotfixes in the old repositories. A developer who reaches one of these
+  steps comments on the card, and the reviewer does it during review.
 
 ## When you are stuck
 
