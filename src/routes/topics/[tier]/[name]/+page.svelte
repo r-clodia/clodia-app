@@ -17,6 +17,7 @@
 	import TopicDataPanel from '$lib/components/TopicDataPanel.svelte';
 	import TopicToolsPanel from '$lib/components/TopicToolsPanel.svelte';
 	import ConnectPopup from '$lib/components/ConnectPopup.svelte';
+	import MailListsPopup from '$lib/components/MailListsPopup.svelte';
 	import RulesPanel from '$lib/components/RulesPanel.svelte';
 	import ListenPanel from '$lib/components/ListenPanel.svelte';
 	import TrifectaBadge from '$lib/components/TrifectaBadge.svelte';
@@ -1694,6 +1695,9 @@
 		// room's MCPs and the data imported into the topic, the same components
 		// as the sidebar — not a copy that could diverge.
 		connect: { titolo: 'Connetti', desc: 'MCP autorizzati e dati importati (RAG, database)' },
+		// The ✉️ chip opens this (owner, 29 Nov 2026): the room's senders and
+		// recipients, not the list of what can be connected.
+		mail: { titolo: 'Posta', desc: 'Mittenti in ascolto e destinatari autorizzati' },
 		file: { titolo: 'File', desc: 'I file del topic' }
 	} as const;
 	type Comando = keyof typeof COMANDI;
@@ -3047,7 +3051,7 @@
 							aria-label="Connetti MCP e dati" on:click={() => apriComando('connect')}>🔌</button>
 						{#each chips as c (c.kind + ':' + c.id)}
 							<button type="button" class="conn-chip conn-{c.kind}" title={c.title}
-								aria-label={`Collegato: ${c.title}`} on:click={() => apriComando('connect')}>
+								aria-label={`Collegato: ${c.title}`} on:click={() => apriComando(c.kind === 'mail' ? 'mail' : 'connect')}>
 								<span aria-hidden="true">{c.icon}</span>{c.label}</button>
 						{/each}
 					</div>
@@ -3670,6 +3674,11 @@
 				<ConnectPopup {tier} {name} imports={info?.meta?.data ?? []}
 					indexCollection={info?.meta?.index?.collection ?? ''}
 					canEdit={isOwner || $isAdmin} on:changed={() => { void refreshInfo(); void loadConnectedMcp(); }} />
+			{/key}
+		{:else if comandoAperto === 'mail'}
+			{#key `${tier}/${name}`}
+				<MailListsPopup {tier} {name} mailboxes={chips.filter((c) => c.kind === 'mail').map((c) => c.label)}
+					canEdit={isOwner || $isAdmin} on:changed={() => void loadConnectedMcp()} />
 			{/key}
 		{:else if comandoAperto === 'file'}{@render corpo_file()}
 		{/if}
