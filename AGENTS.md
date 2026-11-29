@@ -69,7 +69,7 @@ Developer agents run as the macOS user `erreclaudea` and act on GitHub as the ag
 | File | What |
 |---|---|
 | `github-clodia-dev-token` | a **fine-grained** token of `clodiaolivau-r`, limited to `r-clodia/clodia-app` (contents, pull requests and workflows, all read/write) and `r-clodia/clodia-platform` (issues read/write) |
-| `trello-key`, `trello-token` | the Trello API key and token of the agent's Trello account, a member of the board |
+| `trello-apikey`, `trello-token` | the Trello API key and token, with access to the board |
 
 The `clodiaolivau-r` account itself has admin rights on most `r-clodia` repositories, so **never
 use its classic token, a `gh` login or an SSH key**: only the fine-grained token above.
