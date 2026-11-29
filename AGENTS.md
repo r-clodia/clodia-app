@@ -35,6 +35,10 @@ There are two roles:
   you find one. Trello is the only network service you use: `board.py` reads `TRELLO_KEY` and
   `TRELLO_TOKEN`, or the files `trello-apikey` and `trello-token` in
   `~/erre-claudia/secrets/` (override with `CLODIA_SECRETS_DIR`).
+  - **If your session runs as `davide` instead of `erreclaudea`**, do not try to switch user.
+    Point to the agents' secrets directory, which `davide` can read:
+    `export CLODIA_SECRETS_DIR=/Users/erreclaudea/erre-claudia/secrets`. Check with
+    `python3 scripts/board.py status`.
 
 ## Repository layout
 
