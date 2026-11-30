@@ -10,6 +10,7 @@
 	 * panel hands the click back (`azione`), as the Strumenti panel does.
 	 */
 	import { createEventDispatcher, onMount } from 'svelte';
+	import { copyAddress } from '$lib/clipboard';
 	import {
 		apiErrorDetail,
 		getTopicListen,
@@ -17,7 +18,7 @@
 		type ListenKind,
 		type ListenSource
 	} from '$lib/api/client';
-	import { toastError, toastSuccess } from '$lib/stores/toasts';
+	import { toastError } from '$lib/stores/toasts';
 
 	export let tier: string;
 	export let name: string;
@@ -32,7 +33,7 @@
 	 *  remove buttons (owner, 13 Nov 2026: add/remove as buttons, /unlisten). */
 	export let mode: 'view' | 'add' | 'remove' = 'view';
 
-	const dispatch = createEventDispatcher<{ azione: Azione; count: number }>();
+	const dispatch = createEventDispatcher<{ azione: Azione; count: number; sources: ListenSource[] }>();
 
 	let kinds: ListenKind[] = [];
 	let sources: ListenSource[] = [];
@@ -57,6 +58,8 @@
 			kinds = r.kinds ?? [];
 			sources = r.sources ?? [];
 			dispatch('count', sources.length);
+			// The page's 📭 follows the inbox without a second request (#745).
+			dispatch('sources', sources);
 		} catch (e) {
 			err = apiErrorDetail(e);
 		}
@@ -90,14 +93,11 @@
 		}
 	}
 
+	// The copy helper is shared with the room header's 📭 (#745).
 	async function copy(addr: string) {
-		try {
-			await navigator.clipboard.writeText(addr);
-			toastSuccess('Indirizzo copiato');
-		} catch {
-			toastError('Copia non riuscita: seleziona l’indirizzo a mano');
-		}
+		await copyAddress(addr);
 	}
+
 
 	// Sources the owner can remove: everything but the room's own inbox.
 	$: removibili = sources.filter((s) => !s.fixed);
