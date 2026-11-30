@@ -6,7 +6,7 @@
 # script CI runs (clodia-platform#748). It sets the test sandbox this Makefile
 # used to export (no real data dir, no real gateway or agent-server:
 # clodia-platform#219, #541, #545 §6) and checks the executed-test count.
-PY ?= $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
+PY ?= uv run --frozen python
 
 .PHONY: test test-verbose test-one help
 
@@ -20,11 +20,11 @@ help:
 MIN_TEST ?= 0
 
 test:
-	$(PY) ../scripts/run_suite.py gateway --python $(PY) --min $(MIN_TEST)
+	$(PY) ../scripts/run_suite.py gateway --min $(MIN_TEST)
 
 test-verbose:
-	$(PY) ../scripts/run_suite.py gateway --python $(PY) --min $(MIN_TEST) -v
+	$(PY) ../scripts/run_suite.py gateway --min $(MIN_TEST) -v
 
 test-one:
 	@test -n "$(T)" || { echo "uso: make test-one T=server.api.test_channels"; exit 2; }
-	$(PY) ../scripts/run_suite.py gateway --python $(PY) --one $(T)
+	$(PY) ../scripts/run_suite.py gateway --one $(T)
