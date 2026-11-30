@@ -3,6 +3,10 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.5.2 · 2026-11-30
+
+- CI: `macos-14` runners are retired on GitHub; the macOS jobs run on `macos-15`.
+
 ## 0.5.1 · 2026-11-30
 
 - `clodia-app` looks for the app in `CLODIA_APP_DIRS` (default `/Applications` and
