@@ -3,6 +3,12 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.5.1 · 2026-11-30
+
+- `clodia-app` looks for the app in `CLODIA_APP_DIRS` (default `/Applications` and
+  `~/Applications`). The installer tests no longer depend on whether Clodia is installed on the
+  machine running them (clodia-platform#756).
+
 ## 0.5.0 · 2026-11-30
 
 - **Build and install on macOS** (clodia-platform#756):
