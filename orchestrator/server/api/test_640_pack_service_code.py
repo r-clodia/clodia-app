@@ -80,10 +80,12 @@ class ServiceCodeTests(_Install):
         self.assertEqual(self._installato("svc"), {})
 
     def test_a_workdir_outside_or_missing_fails(self):
-        for wd in ("../escape", "/abs", "plugins/nope"):
+        # One directory per case by index: `hash(wd) % 1000` collided between
+        # cases under some hash seeds (FileExistsError, a flaky test).
+        for i, wd in enumerate(("../escape", "/abs", "plugins/nope")):
             with self.subTest(wd=wd):
                 bad = {**SERVIZIO, "services": [{**SERVIZIO["services"][0], "workdir": wd}]}
-                d = self._pack_root(f"bad{abs(hash(wd)) % 1000}", connectors=(bad,))
+                d = self._pack_root(f"bad{i}", connectors=(bad,))
                 with self.assertRaises(pack_import.PackImportError):
                     self._import(d)
 

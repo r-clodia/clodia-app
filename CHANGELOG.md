@@ -3,6 +3,11 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.5.3 · 2026-11-30
+
+- Orchestrator: `test_640_pack_service_code` no longer collides on directory names under some
+  hash seeds (a flaky test found during the #773 review).
+
 ## 0.5.2 · 2026-11-30
 
 - CI: `macos-14` runners are retired on GitHub; the macOS jobs run on `macos-15`.
