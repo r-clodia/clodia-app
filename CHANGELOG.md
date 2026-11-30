@@ -3,6 +3,17 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.4.0 · 2026-11-30
+
+- **Desktop app, phase 0** (clodia-platform#755): `app/`, a Tauri v2 app that opens clodia-web
+  in a native window.
+  - **Front door:** its Rust process serves the embedded web build on `127.0.0.1:7842` and
+    proxies to today's agent-server and clodia-tools. It keeps the vite proxy and ingress
+    routes, `htmlBypass`, streamed SSE, the 100 MiB limit and the DNS-rebinding guard.
+  - **Remote backend:** reached through a supervised SSH tunnel.
+  - **Configuration:** in `app.toml`; logs in `logs/frontdoor.log`.
+  - **CI:** the `app` job runs on Linux, macOS and Windows.
+
 ## 0.3.1 · 2026-11-30
 
 - Verify native tool names against the Claude CLI bundled with the locked SDK
