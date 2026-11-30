@@ -3,7 +3,8 @@
 	import { isTopicTab, topicPath, topicTabHref } from '$lib/topicTab';
 	import { sinceLastReset } from '$lib/contextReset';
 	import { FILE_ROOTS, citedDirs, linkifyFileRefs, parentDir } from '$lib/fileLinks';
-	import { connectedChips } from '$lib/connectedChips';
+	import { connectedChips, type Chip } from '$lib/connectedChips';
+	import ChipPopup from '$lib/components/ChipPopup.svelte';
 	import { onMount, onDestroy, tick } from 'svelte';
 	import { activeTopic, markSeen, ackMentions, topicKey } from '$lib/stores/unread';
 	import { page } from '$app/stores';
@@ -1786,6 +1787,22 @@
 	$: chips = connectedChips(roomBox, info?.meta?.data ?? [], dataCatalog,
 		info?.meta?.index?.collection ?? '', name);
 
+	// A chip opens the popup of its connection (owner, 30 Nov 2026, #779): the
+	// mailbox's lists and «Connetti» are the commands they always were; the
+	// web's lists, Drive folders, an MCP's resources or methods have their own.
+	let chipAperto: Chip | null = null;
+	function apriChip(c: Chip) {
+		if (c.popup === 'mail') apriComando('mail');
+		else if (c.popup === 'connect') apriComando('connect');
+		else chipAperto = c;
+	}
+	const CHIP_TITLE: Record<string, (c: Chip) => string> = {
+		web: () => 'Web: fonti e destinazioni',
+		drive: () => 'Cartelle Drive collegate',
+		resources: (c) => `${c.label}: risorse`,
+		methods: (c) => `${c.label}: metodi`
+	};
+
 	// --- @mention autocomplete -----------------------------------------------
 	// Estraggo il token @parziale in coda al testo (fino al cursore) e propongo
 	// i partecipanti che combaciano. Click/Invio inserisce "@nome " — e "nome"
@@ -3082,7 +3099,7 @@
 							aria-label="Connetti MCP e dati" on:click={() => apriComando('connect')}>🔌</button>
 						{#each chips as c (c.kind + ':' + c.id)}
 							<button type="button" class="conn-chip conn-{c.kind}" title={c.title}
-								aria-label={`Collegato: ${c.title}`} on:click={() => apriComando(c.kind === 'mail' ? 'mail' : 'connect')}>
+								aria-label={`Collegato: ${c.title}`} on:click={() => apriChip(c)}>
 								<span aria-hidden="true">{c.icon}</span>{c.label}</button>
 						{/each}
 					</div>
@@ -3692,6 +3709,18 @@
 
 <!-- /meta, /participants, /trigger, /data, /tools, /file (owner, 12 Nov 2026):
      each command opens its sidebar component in a popup. -->
+<Modal open={chipAperto !== null} maxWidth={640} on:close={() => { chipAperto = null; void loadConnectedMcp(); }}>
+	<h2 slot="title">{chipAperto ? CHIP_TITLE[chipAperto.popup]?.(chipAperto) ?? chipAperto.label : ''}</h2>
+	<div class="composer-modal-body">
+		{#if chipAperto}
+			{#key `${tier}/${name}/${chipAperto.id}`}
+				<ChipPopup {tier} {name} chip={chipAperto} box={roomBox} canEdit={isOwner || $isAdmin}
+					on:changed={() => void loadConnectedMcp()} />
+			{/key}
+		{/if}
+	</div>
+</Modal>
+
 <Modal open={comandoAperto !== null} maxWidth={720} on:close={chiudiComando}>
 	<h2 slot="title">{comandoAperto ? COMANDI[comandoAperto].titolo : ''}</h2>
 	<div class="cmd-body">

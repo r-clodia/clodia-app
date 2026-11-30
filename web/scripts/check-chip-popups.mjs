@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+// Owner, 30 Nov 2026 (clodia-platform#779): a connection chip in the composer
+// opens the popup of its type — the mailbox its lists, the web its sources and
+// destinations, Google its linked Drive folders, a transitive MCP its
+// resources, an intransitive one its methods with allow / ask / disable. The
+// helpers are EXECUTED; the page and the components are checked by text.
+import { readFileSync } from 'node:fs';
+import { chipPopup, connectedChips } from '../src/lib/connectedChips.js';
+import { ROOM_LISTS, listEntries, driveFolderId } from '../src/lib/roomLists.js';
+
+const fail = (m) => { console.error('check-chip-popups: ' + m); process.exit(1); };
+
+const cases = [
+	[['mail', 'mailbox:a@b.it', undefined], 'mail'],
+	[['rag', 'x', undefined], 'connect'],
+	[['mcp', 'web', { transitive: true }], 'web'],
+	[['mcp', 'google', { transitive: true }], 'drive'],
+	[['mcp', 'github', { transitive: true }], 'resources'],
+	[['mcp', 'calc', { transitive: false }], 'methods'],
+	[['mcp', 'calc', undefined], 'methods'],
+	[['mcp', 'shell', { agent_verbs: false }], 'connect']
+];
+for (const [args, want] of cases) {
+	const got = chipPopup(...args);
+	if (got !== want) fail(`chipPopup(${JSON.stringify(args)}) = ${got}, expected ${want}`);
+}
+const chips = connectedChips({ mcp: { github: {}, calc: {} },
+	mcp_catalogue: { github: { label: 'GitHub', transitive: true }, calc: { label: 'Calc', transitive: false } } },
+	[{ kind: 'rag', name: 'eu' }]);
+if (chips.map((c) => `${c.id}:${c.popup}`).join() !== 'calc:methods,github:resources,eu:connect')
+	fail('the chips carry their popup: ' + JSON.stringify(chips));
+
+const web = ROOM_LISTS.web;
+const scope = { ingress: ['https://a.it/', 'mailfrom:x@y.it'], egress: ['https://b.it/', 'mailto:z@y.it'] };
+if (listEntries(scope, web[0]).join() !== 'https://a.it/') fail('web sources are the https ingress entries');
+if (listEntries(scope, web[1]).join() !== 'https://b.it/') fail('web destinations are the https egress entries');
+const id = '1AbCdEfGhIjKlMnOp';
+for (const raw of [`https://drive.google.com/drive/folders/${id}?usp=x`, `gdrive:folder/${id}`, ` ${id} `])
+	if (driveFolderId(raw) !== id) fail('a Drive folder from ' + raw);
+if (driveFolderId('ciao') !== null) fail('not a folder');
+
+const page = readFileSync('src/routes/topics/[tier]/[name]/+page.svelte', 'utf8');
+if (!/on:click=\{\(\) => apriChip\(c\)\}/.test(page)) fail('the chips open apriChip');
+if (!/<ChipPopup \{tier\} \{name\} chip=\{chipAperto\} box=\{roomBox\} canEdit=\{isOwner \|\| \$isAdmin\}/.test(page))
+	fail('the popup is mounted, editable by the owner or an admin');
+const pop = readFileSync('src/lib/components/ChipPopup.svelte', 'utf8');
+for (const [re, what] of [
+	[/editTopicEgressScope\(/, 'the web lists are the room lists'],
+	[/editDriveFolder\(tier, name, \{ action: 'add'/, 'a Drive folder is added'],
+	[/editDriveFolder\(tier, name, \{ action: 'remove'/, 'a Drive folder is removed'],
+	[/action: 'set_resource'/, 'a resource is added'],
+	[/action: 'unset_resource'/, 'a resource is removed'],
+	[/action: 'set_verb'/, 'a method is set'],
+	[/<McpMethods /, 'the methods are listed']
+]) if (!re.test(pop)) fail(what);
+const meth = readFileSync('src/lib/components/McpMethods.svelte', 'utf8');
+if (!/Consenti/.test(meth) || !/Chiedi/.test(meth) || !/Disabilita/.test(meth)) fail('allow / ask / disable per method');
+const api = readFileSync('../orchestrator/server/api/topic_data.py', 'utf8');
+if (!/"set_verb"/.test(api)) fail('the orchestrator lets set_verb through');
+
+console.log('chip popups: mail, web, Drive, resources, methods by connection type ✓');

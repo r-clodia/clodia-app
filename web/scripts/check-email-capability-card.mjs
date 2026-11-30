@@ -51,7 +51,9 @@ if (panel) {
 		guasti.push('TopicToolsPanel: la card Email deve dire che autorizza il corriere, non gli agenti');
 	if (!/\{#if !isCapabilityOnly\(m\)\}\s*<details class="advanced">\s*<summary>Regole avanzate/.test(panel))
 		guasti.push('TopicToolsPanel: «Regole avanzate» non va offerto su una capacità senza verbi');
-	if (!/email:\s*\[[\s\S]*?title: 'Mittenti'[\s\S]*?title: 'Destinatari'/.test(panel))
+	// The list definitions live in roomLists.js since #779; the panel uses them.
+	const lists = leggiSorgente('src/lib/roomLists.js', guasti) ?? '';
+	if (!/email:\s*\[[\s\S]*?title: 'Mittenti'[\s\S]*?title: 'Destinatari'/.test(lists) || !/ROOM_LISTS/.test(panel))
 		guasti.push('TopicToolsPanel: la card Email deve tenere le liste Mittenti e Destinatari');
 }
 if (picker) {

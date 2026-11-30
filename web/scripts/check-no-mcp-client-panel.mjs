@@ -21,6 +21,8 @@
  * serve, named for what they hold (Fonti / Destinazioni, Mittenti /
  * Destinatari, Gruppi e contatti). The required traces are now looked for in
  * that panel, and the old «Egress/Ingress» title must not come back.
+ * Since #779 the list definitions live in `src/lib/roomLists.js`, shared with
+ * the composer chip popups: the panel must import them from there.
  *
  * LIMITE DICHIARATO: è un controllo sul TESTO del file, non sul DOM reso. Vede
  * le tracce elencate qui sotto, non un pannello equivalente scritto con altre
@@ -31,6 +33,7 @@ import { readFileSync } from 'node:fs';
 
 const PAGINA = 'src/routes/topics/[tier]/[name]/+page.svelte';
 const PANNELLO = 'src/lib/components/TopicToolsPanel.svelte';
+const LISTE = 'src/lib/roomLists.js';
 
 /** Tracce dei due pannelli dismessi: se una torna, torna la credenziale
  *  incollata a mano o l'emissione di grant proxy da questa superficie. */
@@ -51,10 +54,15 @@ const VIETATI = [
 /** What must stay, in the Strumenti panel since #662: the room's lists. */
 const RICHIESTI = [
 	['getTopicEgressScope', 'la lettura delle liste locali del topic'],
+	["from '$lib/roomLists.js'", 'le definizioni delle liste, condivise con i popup dei chip (#779)'],
+	['/settings/egress', 'il link alle liste globali']
+];
+
+/** The list definitions, in `roomLists.js` since #779. */
+const RICHIESTI_LISTE = [
 	["title: 'Fonti'", 'la lista delle fonti web'],
 	["title: 'Mittenti'", 'la lista dei mittenti email'],
-	["title: 'Gruppi e contatti'", 'la lista delle chat'],
-	['/settings/egress', 'il link alle liste globali']
+	["title: 'Gruppi e contatti'", 'la lista delle chat']
 ];
 
 const guasti = [];
@@ -79,6 +87,15 @@ try {
 }
 for (const [ago, cosa] of RICHIESTI) {
 	if (!pannello.includes(ago)) guasti.push(`manca «${ago}» in ${PANNELLO} — ${cosa}`);
+}
+let liste = '';
+try {
+	liste = readFileSync(LISTE, 'utf8');
+} catch {
+	guasti.push(`${LISTE} assente — spostato o rinominato`);
+}
+for (const [ago, cosa] of RICHIESTI_LISTE) {
+	if (!liste.includes(ago)) guasti.push(`manca «${ago}» in ${LISTE} — ${cosa}`);
 }
 
 if (guasti.length) {

@@ -224,11 +224,11 @@ async def global_rule_remove(rule_id: str, request: Request) -> dict:
 
 
 #: The actions of the room's tools (#609), and the MCP form of #620: whole
-#: MCPs and their resource rows. No per-agent exceptions (owner, 26 Oct). The
+#: MCPs, their resource rows and per-method overrides (#779). No per-agent exceptions (owner, 26 Oct). The
 #: gateway validates every argument; this list only keeps unknown actions off
 #: its door.
 _ROOM_TOOL_ACTIONS = ("enable", "disable", "enable_mcp", "disable_mcp",
-                      "set_resource", "unset_resource")
+                      "set_resource", "unset_resource", "set_verb")
 
 
 @router.get("/clodia/channels/{tier}/{name}/tools")
