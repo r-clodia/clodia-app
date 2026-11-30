@@ -3,6 +3,11 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.5.7 · 2026-11-30
+
+- CI Windows: the orchestrator baseline gets the 2% margin #748 uses for macOS (826 measured,
+  825 on the next run, floor 809).
+
 ## 0.5.6 · 2026-11-30
 
 - CI on Windows (until #774):
