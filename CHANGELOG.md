@@ -3,6 +3,14 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.5.8 · 2026-11-30
+
+- Installer fixes (clodia-platform#776):
+  - `install.sh --help` works when piped through curl;
+  - `clodia-app update` explains when there is no release tag, instead of exiting silently;
+  - `clodia-app update` fetches from `CLODIA_APP_REPO` (the install's source), not from a stale
+    origin.
+
 ## 0.5.7 · 2026-11-30
 
 - CI Windows: the orchestrator baseline gets the 2% margin #748 uses for macOS (826 measured,

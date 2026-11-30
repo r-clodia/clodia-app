@@ -19,7 +19,17 @@ APP_NAME="Clodia.app"
 die() { echo "error: $*" >&2; exit 1; }
 
 usage() {
-  sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+  # A heredoc, not lines of "$0": piped through curl, $0 is "bash" (#776).
+  cat <<'USAGE'
+Build Clodia from source and install it on this Mac (clodia-platform#756).
+
+  install.sh [--ref <tag|branch|sha>] [--repo <url|path>]
+             [--backend-ssh-host <host>] [--orchestrator-port N] [--gateway-port N]
+
+No Apple Developer account is involved: the bundle is built here, ad-hoc
+signed, and carries no quarantine attribute, so Gatekeeper does not object.
+The data directory is never touched beyond creating app.toml once.
+USAGE
 }
 
 # check_toolchain <node major>: each failure prints the exact fix and stops
