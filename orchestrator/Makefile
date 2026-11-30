@@ -17,13 +17,14 @@ help:
 
 # MIN_TEST: minimum executed tests; CI passes the same floor (ci.yml).
 MIN_TEST ?= 0
+PY ?= uv run --frozen python
 
 test:
-	python3 ../scripts/run_suite.py orchestrator --python python3 --min $(MIN_TEST)
+	$(PY) ../scripts/run_suite.py orchestrator --min $(MIN_TEST)
 
 test-verbose:
-	python3 ../scripts/run_suite.py orchestrator --python python3 --min $(MIN_TEST) -v
+	$(PY) ../scripts/run_suite.py orchestrator --min $(MIN_TEST) -v
 
 test-one:
 	@test -n "$(T)" || { echo "uso: make test-one T=server.api.test_channels"; exit 2; }
-	python3 ../scripts/run_suite.py orchestrator --python python3 --one $(T)
+	$(PY) ../scripts/run_suite.py orchestrator --one $(T)

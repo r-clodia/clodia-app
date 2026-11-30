@@ -1,0 +1,26 @@
+[project]
+name = "clodia-orchestrator"
+version = "0.0.0"
+requires-python = "==3.12.*"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pyyaml>=6.0.2",
+    "sse-starlette>=2.1.0",
+    "httpx>=0.27.0",
+    # Declare requests directly: topics_client, provider_store and other
+    # modules import it.
+    # It previously arrived only as a transitive dependency.
+    "requests>=2.31",
+    "claude-agent-sdk==0.2.189",
+    "python-multipart>=0.0.12",
+    "apscheduler>=3.10",
+    "sqlalchemy>=2.0",
+    "langfuse>=4.0.0",
+    "cryptography>=42.0",
+    "python-docx>=1.1.0",
+]
+
+[tool.uv]
+package = false
