@@ -1,0 +1,37 @@
+[package]
+name = "clodia-desktop"
+version = "0.0.0"
+description = "Clodia desktop app: Tauri shell and front door (clodia-platform#755)"
+edition = "2021"
+publish = false
+
+[lib]
+name = "clodia_desktop"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "clodia-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-opener = "2.7.3"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+hyper = { version = "1.13", features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", features = ["client-legacy", "http1", "tokio"] }
+http-body-util = "0.1.5"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "process", "time", "sync", "fs", "io-util"] }
+rust-embed = { version = "8.14", features = ["mime-guess"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+base64 = "0.22"
+getrandom = "0.3"
+url = "2"
+
+[dev-dependencies]
+futures-util = "0.3"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
