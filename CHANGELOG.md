@@ -3,6 +3,18 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.5.6 · 2026-11-30
+
+- CI on Windows (until #774):
+  - the orchestrator suite is held to the measured baseline (`ci/windows-baseline.json`:
+    826 passed);
+  - the gateway suite, which hangs there, is informational.
+
+## 0.5.5 · 2026-11-30
+
+- `.gitattributes`: LF line endings on every OS, so the web guards and the tests read the
+  same sources on Windows runners.
+
 ## 0.5.4 · 2026-11-30
 
 - CI fixes found by the first hosted run:

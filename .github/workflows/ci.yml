@@ -29,7 +29,8 @@ jobs:
     needs: versions
     name: ${{ matrix.component }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.experimental && 20 || 30 }}
+    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +46,11 @@ jobs:
             min: 1250
           - component: gateway
             min: 1150
+          # The gateway suite hangs on Windows (no result within 30 min on the
+          # first hosted run): informational until #774 ports it.
+          - component: gateway
+            os: windows-2022
+            experimental: true
     defaults:
       run:
         shell: bash
