@@ -1,0 +1,9 @@
+# One checkout on every OS: LF line endings, also on Windows runners. The web
+# guards and several tests parse sources with `\n` (clodia-platform#748).
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.jpg binary
+*.pdf binary
+*.onnx binary

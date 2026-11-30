@@ -1,0 +1,119 @@
+# Changelog
+
+One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
+`v<VERSION>` and a GitHub Release with the matching section below.
+
+## 0.5.7 · 2026-11-30
+
+- CI Windows: the orchestrator baseline gets the 2% margin #748 uses for macOS (826 measured,
+  825 on the next run, floor 809).
+
+## 0.5.6 · 2026-11-30
+
+- CI on Windows (until #774):
+  - the orchestrator suite is held to the measured baseline (`ci/windows-baseline.json`:
+    826 passed);
+  - the gateway suite, which hangs there, is informational.
+
+## 0.5.5 · 2026-11-30
+
+- `.gitattributes`: LF line endings on every OS, so the web guards and the tests read the
+  same sources on Windows runners.
+
+## 0.5.4 · 2026-11-30
+
+- CI fixes found by the first hosted run:
+  - the web guards build paths with `fileURLToPath` (Windows paths);
+  - `run_suite.py` prints UTF-8 on any console;
+  - on Linux the interpreter and the uv environments live under `/opt`, so that the real uid
+    sandbox test (#577) can read them;
+  - gitleaks ignores the RAG tokenizer hash.
+
+## 0.5.3 · 2026-11-30
+
+- Orchestrator: `test_640_pack_service_code` no longer collides on directory names under some
+  hash seeds (a flaky test found during the #773 review).
+
+## 0.5.2 · 2026-11-30
+
+- CI: `macos-14` runners are retired on GitHub; the macOS jobs run on `macos-15`.
+
+## 0.5.1 · 2026-11-30
+
+- `clodia-app` looks for the app in `CLODIA_APP_DIRS` (default `/Applications` and
+  `~/Applications`). The installer tests no longer depend on whether Clodia is installed on the
+  machine running them (clodia-platform#756).
+
+## 0.5.0 · 2026-11-30
+
+- **Build and install on macOS** (clodia-platform#756):
+  - `packaging/macos/install.sh` checks the toolchain first, builds a release or a given ref,
+    and installs `Clodia.app` atomically (ad-hoc signed, no Gatekeeper prompt);
+  - it seeds `app.toml` once and installs the `clodia-app` command (`update`, `version`,
+    `uninstall`);
+  - "Check for Updates…" in the app menu runs the update;
+  - the bundle identifier is now `io.github.r-clodia.clodia`;
+  - CI runs the installer tests, shellcheck, and an end-to-end install on macOS.
+
+## 0.4.0 · 2026-11-30
+
+- **Desktop app, phase 0** (clodia-platform#755): `app/`, a Tauri v2 app that opens clodia-web
+  in a native window.
+  - **Front door:** its Rust process serves the embedded web build on `127.0.0.1:7842` and
+    proxies to today's agent-server and clodia-tools. It keeps the vite proxy and ingress
+    routes, `htmlBypass`, streamed SSE, the 100 MiB limit and the DNS-rebinding guard.
+  - **Remote backend:** reached through a supervised SSH tunnel.
+  - **Configuration:** in `app.toml`; logs in `logs/frontdoor.log`.
+  - **CI:** the `app` job runs on Linux, macOS and Windows.
+
+## 0.3.1 · 2026-11-30
+
+- Verify native tool names against the Claude CLI bundled with the locked SDK
+  and quarantine REPL while that CLI reports it as unavailable (clodia-platform#773).
+
+## 0.3.0 · 2026-11-30
+
+- Lock backend dependencies with uv, pin the Claude SDK and build toolchains,
+  and verify that CI and the web build use the declared versions (clodia-platform#773).
+
+## 0.2.0 · 2026-11-29
+
+- **The permission callback is wired on every Claude session** (clodia-platform#770). This
+  holds whatever the uid and whatever mode the seed declares. `bypassPermissions` never
+  reaches the CLI, and opening a client without the callback raises before any process
+  starts. Only gateway verbs may be pre-approved in `allowed_tools`.
+- **A spawn's environment is built by allowlist**
+  (`orchestrator/server/sdk_runtime/spawn_env_allowlist.json`) for claude, codex and
+  opencode:
+  - nothing else of the orchestrator's environment survives;
+  - `HOME` is the spawn's own directory;
+  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` is always set.
+
+## 0.1.3 · 2026-11-29
+
+- AGENTS.md: the local workflow excludes GitHub only; package registries and tool
+  downloads are allowed.
+
+## 0.1.2 · 2026-11-29
+
+- AGENTS.md: agents whose session runs as `davide` read the Trello credentials from
+  `CLODIA_SECRETS_DIR=/Users/erreclaudea/erre-claudia/secrets` instead of switching user.
+
+## 0.1.1 · 2026-11-29
+
+- Local workflow for the development agents (AGENTS.md):
+  - a shared bare repository on the Mac (`/Users/Shared/clodia-dev/clodia-app.git`) plays the
+    role of the remote, and branches play the role of PRs;
+  - the reviewer merges and publishes to GitHub;
+  - `scripts/board.py` no longer calls GitHub;
+  - `scripts/export_issues.py` keeps a local copy of the epic's issues.
+
+## 0.1.0 · 2026-11-29
+
+- One repository for the core of Clodia (clodia-platform#748, epic #759):
+  - `gateway/` ← [clodia-tools](https://github.com/r-clodia/clodia-tools) @ `7bcda809a9da`, version 2.200.0;
+  - `orchestrator/` ← [clodia-logic](https://github.com/r-clodia/clodia-logic) @ `b15980893c12`, version 6.383.1;
+  - `web/` ← [clodia-web](https://github.com/r-clodia/clodia-web) @ `13c8f7f09b5e`, version 0.274.0.
+- Full history kept by subtree merge. The old tags are imported with the prefixes `tools-`,
+  `logic-` and `web-`.
+- The component versions stay frozen at the values above. From now on only `VERSION` changes.

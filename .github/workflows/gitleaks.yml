@@ -1,0 +1,21 @@
+name: gitleaks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Full history, which includes the three imported repositories.
+      # .gitleaksignore (from clodia-logic) keeps its commit:path fingerprints,
+      # because the subtree merge keeps every original commit.
+      - name: gitleaks (full history, redacted output)
+        run: |
+          curl -sL https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks detect --source . --no-banner --redact --exit-code 1

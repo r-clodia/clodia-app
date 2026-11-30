@@ -1,0 +1,250 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+# Read-only token. `pull-requests: read` lets the version job list the other
+# open PRs and read the version each one declares (clodia-platform#355).
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    outputs:
+      python: ${{ steps.read.outputs.python }}
+      node: ${{ steps.read.outputs.node }}
+      uv: ${{ steps.read.outputs.uv }}
+      rust: ${{ steps.read.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          python3 -c 'import tomllib; v = tomllib.load(open("versions.toml", "rb")); print(*(f"{k}={v[k][field]}" for k, field in (("python", "version"), ("node", "version"), ("uv", "version"), ("rust", "toolchain"))), sep="\n")' >> "$GITHUB_OUTPUT"
+
+  python:
+    needs: versions
+    name: ${{ matrix.component }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.experimental && 20 || 30 }}
+    continue-on-error: ${{ matrix.experimental || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+        component: [gateway, orchestrator]
+        # Minimum number of EXECUTED tests (clodia-platform#263): a suite that
+        # does not load exits 0 with nothing collected. Floors carried over
+        # from the old repos: 1250 for clodia-logic (measured 1304 on
+        # 23 Aug 2026) and 1150 for clodia-tools (measured 1181). Windows
+        # runs in ratchet mode against ci/windows-baseline.json until #774.
+        include:
+          - component: orchestrator
+            min: 1250
+          - component: gateway
+            min: 1150
+          # The gateway suite hangs on Windows (no result within 30 min on the
+          # first hosted run): informational until #774 ports it.
+          - component: gateway
+            os: windows-2022
+            experimental: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ needs.versions.outputs.uv }}
+      # On Linux, test_577 runs the real uid sandbox through sudo: the sandbox
+      # uid must be able to read the interpreter and the packages, and the
+      # runner's home is not world-readable. Keep both under /opt there.
+      - name: interpreter and environment readable by the sandbox uid (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /opt/uv-python /opt/venv
+          sudo chown -R "$USER" /opt/uv-python /opt/venv
+          echo "UV_PYTHON_INSTALL_DIR=/opt/uv-python" >> "$GITHUB_ENV"
+          echo "UV_PROJECT_ENVIRONMENT=/opt/venv/${{ matrix.component }}" >> "$GITHUB_ENV"
+      - name: Install locked dependencies
+        working-directory: ${{ matrix.component }}
+        run: uv sync --frozen --python "${{ needs.versions.outputs.python }}"
+      - name: Report bundled Claude CLI version
+        if: matrix.component == 'orchestrator'
+        working-directory: orchestrator
+        run: uv run --frozen python -c 'import claude_agent_sdk as sdk, pathlib, subprocess; root = pathlib.Path(sdk.__file__).parent / "_bundled"; cli = next(p for p in root.iterdir() if p.name in ("claude", "claude.exe")); subprocess.run([str(cli), "--version"], check=True)' >> "$GITHUB_STEP_SUMMARY"
+      - name: suite, outcome and executed-test count
+        if: runner.os != 'Windows'
+        working-directory: ${{ matrix.component }}
+        run: uv run --frozen python ../scripts/run_suite.py ${{ matrix.component }} --min ${{ matrix.min }}
+      - name: suite against the Windows baseline (ratchet until #774)
+        if: runner.os == 'Windows'
+        working-directory: ${{ matrix.component }}
+        run: uv run --frozen python ../scripts/run_suite.py ${{ matrix.component }} --baseline ../ci/windows-baseline.json
+
+  web:
+    needs: versions
+    name: web (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    defaults:
+      run:
+        working-directory: web
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ needs.versions.outputs.node }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # `npm ci` and not `npm install`: exactly the committed lock.
+      - name: dependencies from the lock
+        run: npm ci
+      # svelte-check plus every guard in web/scripts. The last guard of the
+      # chain (check-guards-wired.mjs) fails if a guard exists and is not wired.
+      - name: svelte-check and guards
+        run: npm run check
+      - name: build
+        run: npm run build
+
+  app:
+    needs: versions
+    name: app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ needs.versions.outputs.node }}
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            app/package-lock.json
+      # Tauri's Linux build needs the WebKitGTK stack (clodia-platform#755).
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev
+      # rust-toolchain.toml pins the version; rustup installs it on first use.
+      - name: Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      # The front door embeds web/build, so the web is built first.
+      - name: web build (embedded in the app)
+        working-directory: web
+        run: npm ci && PUBLIC_API_BASE_URL= npm run build
+      - name: front door and app tests
+        working-directory: app/src-tauri
+        run: cargo test --locked
+      - name: app build (no bundle)
+        working-directory: app
+        run: npm ci && npx tauri build --no-bundle
+
+  install-scripts:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: brew install shellcheck && shellcheck -x packaging/macos/install.sh packaging/macos/clodia-app packaging/macos/test_install.sh
+      - name: installer tests
+        run: bash packaging/macos/test_install.sh
+
+  install-macos:
+    needs: versions
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ needs.versions.outputs.node }}
+      # End to end, as a person would run it (clodia-platform#756). Same-machine
+      # mode needs an orchestrator port other than the front door's 7842 (#755).
+      - name: install from this commit
+        run: bash packaging/macos/install.sh --repo "$GITHUB_WORKSPACE" --ref "$GITHUB_SHA" --orchestrator-port 7852
+      - name: installed version
+        run: ~/.local/bin/clodia-app version
+      - name: the front door answers (no backend, so 502 JSON)
+        run: |
+          open -g /Applications/Clodia.app
+          for _ in $(seq 1 30); do curl -s 127.0.0.1:7842/health >/tmp/h && break; sleep 1; done
+          cat /tmp/h
+          grep -q backend_unreachable /tmp/h
+      - name: update keeps app.toml and the data dir byte-identical
+        run: |
+          d="$HOME/Library/Application Support/Clodia"
+          before=$(find "$d" -type f ! -path '*/logs/*' -exec shasum {} + | sort)
+          CLODIA_APP_REPO="$GITHUB_WORKSPACE" ~/.local/bin/clodia-app update --ref "$GITHUB_SHA"
+          after=$(find "$d" -type f ! -path '*/logs/*' -exec shasum {} + | sort)
+          [ "$before" = "$after" ]
+      - name: uninstall keeps the data dir
+        run: |
+          ~/.local/bin/clodia-app uninstall
+          test ! -d /Applications/Clodia.app
+          test -f "$HOME/Library/Application Support/Clodia/app.toml"
+
+  brand-assets:
+    needs: versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.versions.outputs.python }}
+      - name: Pillow
+        run: pip install --quiet 'Pillow>=10,<12'
+      # A brand asset updated by hand (skipping the re-encode that strips
+      # EXIF/C2PA and non-standard chunks), or a PNG with metadata or bytes
+      # after IEND, fails here (clodia-platform#101).
+      - name: assets match the master and carry no metadata
+        run: python3 scripts/gen-brand-assets.py --check
+
+  check-versions:
+    needs: versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.versions.outputs.python }}
+      - name: Check dependency declarations
+        run: python3 scripts/check_versions.py
+      - name: repository scripts (version guard, suite runner)
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # VERSION above the base branch NOW, and not already declared by another
+      # open PR towards the same base (clodia-platform#355, #415).
+      - name: VERSION bumped and not claimed by another open PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/version_guard.py --base-ref "$GITHUB_BASE_REF" --open-prs

@@ -1,0 +1,23 @@
+# Critical build and runtime versions, verified on 2026-11-30.
+[python]
+version = "3.12.16"
+
+[node]
+version = "24.22.3"
+
+[uv]
+version = "0.13.10"
+
+[rust]
+toolchain = "1.100.1"
+
+[claude]
+agent_sdk = "0.2.189"
+
+[restic]
+version = "0.20.0"
+
+[rag]
+model_revision = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+model_sha256_onnx = "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"
+model_sha256_tokenizer = "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
