@@ -194,7 +194,7 @@ fn new_window_handler(
                     let _ = w.set_title(&title);
                 });
             if tab {
-                builder = builder.tabbing_identifier(TABBING_ID);
+                builder = tabbed(builder);
             }
             return match builder.build() {
                 Ok(window) => {
@@ -212,7 +212,19 @@ fn new_window_handler(
 }
 
 /// Home and the topic tabs share it, so macOS groups them as tabs.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const TABBING_ID: &str = "clodia";
+
+/// `builder` with the shared tabbing identifier. Only macOS has window tabs
+/// (and the builder method); elsewhere the builder is returned unchanged.
+fn tabbed<'a, R: tauri::Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    #[cfg(target_os = "macos")]
+    return builder.tabbing_identifier(TABBING_ID);
+    #[cfg(not(target_os = "macos"))]
+    builder
+}
 
 pub fn run() {
     let data_dir = config::data_dir();
@@ -256,9 +268,8 @@ pub fn run() {
             };
             // The main window is the Home tab: the full shell, and the way back
             // to the navbar from the topic tabs (clodia-platform#777).
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            tabbed(WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)))
                 .title("Home")
-                .tabbing_identifier(TABBING_ID)
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(720.0, 480.0)
                 // Top-level navigation stays allowed: the MCP OAuth flow leaves
