@@ -4,7 +4,28 @@
  * (owner, 24 Nov 2026). Pure, in `.js` so the guard script can execute it.
  */
 
-/** @typedef {{ kind: 'mcp' | 'mail' | 'rag' | 'datastore', id: string, label: string, title: string, icon: string }} Chip */
+/** @typedef {'mail' | 'web' | 'drive' | 'resources' | 'methods' | 'connect'} ChipPopup */
+/** @typedef {{ kind: 'mcp' | 'mail' | 'rag' | 'datastore', id: string, label: string, title: string, icon: string, popup: ChipPopup }} Chip */
+
+/**
+ * Which popup a chip opens (owner, 30 Nov 2026, clodia-platform#779): the
+ * mailbox's lists, the web's lists, Google's linked folders, an MCP's
+ * resources when its verbs act on one (transitive), or its methods with
+ * allow / ask / disable (intransitive). A capability with no agent verb and
+ * the imported data open «Connetti», as before.
+ * @param {string} kind
+ * @param {string} id
+ * @param {{ transitive?: boolean, agent_verbs?: boolean } | undefined} entry
+ * @returns {ChipPopup}
+ */
+export function chipPopup(kind, id, entry) {
+	if (kind === 'mail') return 'mail';
+	if (kind !== 'mcp') return 'connect';
+	if (id === 'web') return 'web';
+	if (id === 'google') return 'drive';
+	if (entry && entry.agent_verbs === false) return 'connect';
+	return entry && entry.transitive ? 'resources' : 'methods';
+}
 
 const ICON = { mcp: '🧩', mail: '✉️', rag: '📚', datastore: '🗄' };
 const KIND = { mcp: 'MCP', mail: 'Casella', rag: 'RAG', datastore: 'DB' };
@@ -47,7 +68,7 @@ export function importLabel(imp, byName, ownIndex, ownName) {
 }
 
 /**
- * @param {{ mcp?: Record<string, unknown>, mcp_catalogue?: Record<string, { label?: string }> } | null} box
+ * @param {{ mcp?: Record<string, unknown>, mcp_catalogue?: Record<string, { label?: string, transitive?: boolean, agent_verbs?: boolean }> } | null} box
  * @param {ReadonlyArray<{ kind: string, name: string }> | null | undefined} imports
  * @param {ReadonlyArray<{ name: string, topic?: string }>} [catalog]  the data catalog entries
  * @param {string} [ownIndex]  this topic's own index collection
@@ -69,7 +90,8 @@ export function connectedChips(box, imports, catalog, ownIndex = '', ownName = '
 		if (withMailboxes && id === 'email') continue;
 		const label = (cat[id] && cat[id].label) || (isMailboxKey(id) ? id.slice('mailbox:'.length) : id);
 		const kind = isMailboxKey(id) ? 'mail' : 'mcp';
-		out.push({ kind, id, label, title: `${KIND[kind]} · ${label}`, icon: ICON[kind] });
+		out.push({ kind, id, label, title: `${KIND[kind]} · ${label}`, icon: ICON[kind],
+			popup: chipPopup(kind, id, cat[id]) });
 	}
 	/** @type {Chip[]} */
 	const data = [];
@@ -78,7 +100,7 @@ export function connectedChips(box, imports, catalog, ownIndex = '', ownName = '
 		const label = importLabel(i, byName, ownIndex, ownName);
 		const title = label === shortDataName(i.name) ? `${KIND[kind]} · ${i.name}`
 			: `${KIND[kind]} · indice del topic ${label} (${i.name})`;
-		data.push({ kind, id: i.name, label, title, icon: ICON[kind] });
+		data.push({ kind, id: i.name, label, title, icon: ICON[kind], popup: 'connect' });
 	}
 	// By the name a person reads, not by the technical id.
 	data.sort((a, b) => a.label.localeCompare(b.label));

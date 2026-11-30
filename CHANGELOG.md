@@ -3,6 +3,23 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.7.0 · 2026-11-30
+
+- **Connection chips open their own popup** (clodia-platform#779). Clicking a chip in the composer opens:
+  - ✉️ a mailbox: its lists, as before;
+  - the web: the room's sources (ingress) and destinations (egress), with add and remove;
+  - Google Workspace: the room's linked Drive folders, with add (URL, `gdrive:folder/` or id) and remove;
+  - an MCP whose verbs act on a resource (transitive): its resources, with add and remove;
+  - an MCP whose verbs act on no resource (intransitive): its methods, each set to Consenti / Chiedi / Disabilita.
+  - Only the owner or an admin edits; anyone else sees the popup read-only.
+- Gateway:
+  - a room stores per-method overrides (`meta.tools.mcp.<id>.verbs`, `ask` or `deny`);
+  - the overrides compile to room tuples. Disabilita hides the verb; Chiedi asks every time;
+  - new action `set_verb` on the room tools route, let through by the orchestrator;
+  - the MCP catalogue gives each verb's description and whether it is transitive;
+  - the room tools response lists the linked Drive folders with their mount.
+- The web, email and WhatsApp list definitions moved to `web/src/lib/roomLists.js`, shared by the Strumenti panel and the popups.
+
 ## 0.6.3 · 2026-11-30
 
 - **Room header** (clodia-platform#745): 📭 next to the trifecta badge copies the channel's inbox

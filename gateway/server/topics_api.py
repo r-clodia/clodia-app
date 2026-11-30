@@ -672,7 +672,8 @@ async def topic_tools_route(request: Request):
          mcp_catalogue, mcp, linked_folders}
     POST /internal/topics/{tier}/{name}/tools {action, …} (#605, #620):
     enable | disable (verb) · enable_mcp | disable_mcp (mcp) · set_resource |
-    unset_resource (mcp, uri, effect). Owner (or admin) only, audited. No
+    unset_resource (mcp, uri, effect) · set_verb (mcp, verb, effect: allow |
+    ask | deny, #779). Owner (or admin) only, audited. No
     per-agent exceptions (owner, 26 Oct 2026).
 
     Same door as the room's other walls (`_authorize_topic_owner`): enabling a
@@ -695,6 +696,9 @@ async def topic_tools_route(request: Request):
             out["mcp_catalogue"] = room_tools.mcp_catalogue()
             out["mcp"] = room_tools._mcp_entries(meta)
             out["linked_folders"] = [f"gdrive:folder/{f['folder']}" for f in _df(meta)]
+            # With their mount names, which removing one needs (#779 chip popup).
+            out["drive_folders"] = [{"mount": str(f.get("name") or ""), "folder": str(f["folder"]),
+                                     "uri": f"gdrive:folder/{f['folder']}"} for f in _df(meta)]
             return out
         try:
             return JSONResponse(await asyncio.to_thread(_read))
@@ -721,6 +725,11 @@ async def topic_tools_route(request: Request):
                 str(body.get("uri") or ""),
                 str(body.get("effect") or "") if action == "set_resource" else None, vs)
 
+        elif action == "set_verb":
+            eff = body.get("effect")
+            out = await asyncio.to_thread(
+                room_tools.set_verb, tier, name, str(body.get("mcp") or ""), verb,
+                str(eff) if eff else None)
         else:
             return JSONResponse({"error": f"azione sconosciuta: {action}"}, status_code=400)
     except TopicError as e:

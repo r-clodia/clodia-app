@@ -144,8 +144,24 @@ def _resource_tuples(meta: dict) -> list[A.Tuple]:
                 if "*" in v:
                     v = f"{v.partition('.')[0]}.*"
                 per_verb.setdefault(v, []).append({"effect": r["effect"], "match": r["uri"]})
+    # A method the room disabled or put on ask (#779) is decided by its own
+    # tuple (`_verb_tuples`), whatever resource rows say.
+    overridden = set(_rt.verb_overrides(meta))
     raw = [{"id": f"resource:{v}", "agent": "*", "verb": v, "resource": "*", "rule": rule}
-           for v, rule in sorted(per_verb.items())]
+           for v, rule in sorted(per_verb.items()) if v not in overridden]
+    ok, _bad = A.parse_tuples(raw, level=A.TOPIC)
+    return ok
+
+
+def _verb_tuples(meta: dict) -> list[A.Tuple]:
+    """The room's per-method overrides (#779) as topic tuples. `deny` is a
+    blanket deny (every target, `match *`): the verb is not available here at
+    all (`authz.available`). `ask` asks on every target. More specific than the
+    MCP's `ns.*` default, so they decide the verb."""
+    from . import room_tools as _rt
+    raw = [{"id": f"verb:{v}", "agent": "*", "verb": v, "resource": "*",
+            "rule": [{"effect": eff, "match": "*"}]}
+           for v, eff in sorted(_rt.verb_overrides(meta).items())]
     ok, _bad = A.parse_tuples(raw, level=A.TOPIC)
     return ok
 
@@ -237,7 +253,7 @@ def _room_view(scope: Optional[str]) -> dict:
         view["explicit"], _ = A.parse_tuples(raw if isinstance(raw, list) else [],
                                              level=A.TOPIC)
         view["derived"] = (_toolbox_tuples(meta) + _resource_tuples(meta)
-                           + _data_tuples(meta) + _drive_tuples(meta))
+                           + _verb_tuples(meta) + _data_tuples(meta) + _drive_tuples(meta))
         view["members"] = set(TopicService.participants_map(meta))
         view["archived"] = str(meta.get("status") or "").strip().lower() == "archived"
     _cache[scope] = (now, view)
