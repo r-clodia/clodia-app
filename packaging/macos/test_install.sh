@@ -91,4 +91,19 @@ mkapp "$TMP/apps2/Clodia.app" x
 out="$(CLODIA_APP_DIRS="$TMP/noapps:$TMP/apps2" bash "$shim" version 2>&1)"
 grep -q "$TMP/apps2/Clodia.app" <<<"$out" && ok "shim finds the app in the configured dirs" || ko "shim dirs: $out"
 
+# 6. --help works when the script is piped, as through curl (#776).
+out="$(bash -s -- --help < "$HERE/install.sh" 2>&1)"; code=$?
+[ "$code" = 0 ] && grep -q "install.sh \[--ref" <<<"$out" && ok "--help piped through bash -s" || ko "--help piped ($code): $out"
+
+# 7. update without any release tag says so instead of exiting silently.
+src2="$TMP/src2"
+git clone -q "$TMP/empty" "$src2"
+out="$(CLODIA_SRC_DIR="$src2" CLODIA_APP_REPO="$TMP/empty" bash "$shim" update 2>&1)"; code=$?
+[ "$code" = 1 ] && grep -q "no release tag" <<<"$out" && ok "update without a release tag explains itself" || ko "update no tag ($code): $out"
+
+# 8. update fetches from CLODIA_APP_REPO, not from the clone's old origin.
+git -C "$src2" remote set-url origin /nonexistent/old-origin
+CLODIA_SRC_DIR="$src2" CLODIA_APP_REPO="$repo" CLODIA_APP_DIRS="$TMP/noapps" bash "$shim" update --ref v0.10.0 >/dev/null 2>&1
+[ "$(git -C "$src2" remote get-url origin)" = "$repo" ] && ok "update uses CLODIA_APP_REPO" || ko "update origin"
+
 exit "$FAIL"
