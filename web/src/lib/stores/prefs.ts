@@ -77,10 +77,33 @@ export function decFont(): void {
 }
 
 /** Re-applica le preferenze persistite e sincronizza lo store (idempotente). */
-export function initPrefs(): void {
-	if (!browser) return;
+function syncFromStorage(): void {
 	applyTheme(readTheme());
 	applyScale(readScale());
 	theme.set(readTheme());
 	fontScale.set(readScale());
+}
+
+let listening = false;
+
+/**
+ * Re-applica le preferenze persistite e sincronizza lo store (idempotente).
+ *
+ * The preferences are global across tabs (clodia-platform#778). A change made
+ * in Home reaches every open topic tab through the `storage` event, which the
+ * browser fires in the OTHER same-origin documents when one writes
+ * `localStorage`. A tab that missed it catches up when it is shown again.
+ */
+export function initPrefs(): void {
+	if (!browser) return;
+	syncFromStorage();
+	if (listening) return;
+	listening = true;
+	window.addEventListener('storage', (e) => {
+		if (e.key === null || e.key === THEME_KEY || e.key === FONT_KEY) syncFromStorage();
+	});
+	window.addEventListener('focus', syncFromStorage);
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible') syncFromStorage();
+	});
 }

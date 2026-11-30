@@ -54,6 +54,16 @@ eq(isTopicTab(new URL('http://h/topics/SEAL-1/x?tab=1')), true, 'isTopicTab on a
 eq(isTopicTab(new URL('http://h/topics/SEAL-1/x')), false, 'isTopicTab without tab=1');
 eq(isTopicTab(new URL('http://h/topics?tab=1')), false, 'isTopicTab on the topics list');
 
+// #778: topic tabs keep the help tab, and the preferences follow the other tabs.
+const layout = readFileSync(join(SRC, 'routes/+layout.svelte'), 'utf8');
+if (!/\{:else if isTopicTab\(\$page\.url\)\}/.test(layout)) colpe.push('+layout.svelte: no topic-tab branch found');
+const shown = layout.match(/\$: helpTabShown =([\s\S]*?);/);
+if (!shown || /isTopicTab/.test(shown[1]) || !/\{#if helpTabShown\}\{#if \$isAdmin\}<ChatWidget \/>/.test(layout)) {
+	colpe.push('+layout.svelte: the help tab must show in topic tabs too (helpTabShown, ChatWidget, #778)');
+}
+const prefs = readFileSync(join(SRC, 'lib/stores/prefs.ts'), 'utf8');
+if (!/addEventListener\('storage'/.test(prefs)) colpe.push('prefs.ts: font scale and theme no longer follow the other tabs (storage event, #778)');
+
 if (colpe.length) {
 	console.error('topic tabs (#777):\n  ' + colpe.join('\n  '));
 	process.exit(1);
