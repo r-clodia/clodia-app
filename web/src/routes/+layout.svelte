@@ -162,6 +162,15 @@
 		if (sessionTimer) clearInterval(sessionTimer);
 		if (browser) document.removeEventListener('visibilitychange', onVisible);
 	});
+
+	// Where the help tab shows: the app shell and the topic tabs; not the
+	// splash, setup, login, gate or artifact preview pages (#778).
+	$: helpTabShown =
+		bootstrapChecked &&
+		instanceInitialized &&
+		loggedIn &&
+		!$page.url.pathname.startsWith('/gate/') &&
+		!$page.url.pathname.startsWith('/preview/');
 </script>
 
 {#if !bootstrapChecked}
@@ -182,7 +191,8 @@
 	<LoginScreen />
 {:else if isTopicTab($page.url)}
 	<!-- A topic's dedicated tab (clodia-platform#777): only the chat, no navbar.
-	     The way back to the navbar is the Home tab. -->
+	     The way back to the navbar is the Home tab. Font scale and theme are
+	     global (prefs.ts follows the other tabs, #778). -->
 	<main class="main solo">
 		<slot />
 	</main>
@@ -197,10 +207,11 @@
 			<slot />
 		</main>
 	</div>
-	<!-- Helpdesk: the person's DM with sysadmin, beside every page of the app
-	     shell (clodia-platform#702). Admin-only by owner decision (19 Nov 2026). -->
-	{#if $isAdmin}<ChatWidget />{/if}
 {/if}
+<!-- Helpdesk: the person's DM with sysadmin, beside every page of the app
+     shell and every topic tab (clodia-platform#702, #778). Admin-only by owner
+     decision (19 Nov 2026). Mounted once, outside the branches above. -->
+{#if helpTabShown}{#if $isAdmin}<ChatWidget />{/if}{/if}
 
 <Toaster />
 <!-- Feedback effimero della modalità di osservazione: silenzioso quando i gate
