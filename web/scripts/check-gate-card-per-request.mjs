@@ -12,6 +12,7 @@
  * Il caso 2 è quello che deve restare rosso per sempre: è la frase «approvato»
  * su una richiesta che nessuno ha approvato.
  */
+import { fileURLToPath } from 'node:url';
 import { gateCardState, gateDestination, recordDecision } from '../src/lib/gateCard.js';
 
 const T0 = Date.parse('2026-08-17T19:00:00Z');
@@ -108,10 +109,7 @@ for (const [verbo, atteso] of dest) {
 // Nessuna scorciatoia rimasta nella pagina: l'esito NON si indicizza sulla
 // tripla. È il difetto originale, e ricomparirebbe con una riga.
 import { readFileSync } from 'node:fs';
-const PAGINA = new URL(
-	'../src/routes/topics/[tier]/[name]/+page.svelte',
-	import.meta.url
-).pathname;
+const PAGINA = fileURLToPath(new URL('../src/routes/topics/[tier]/[name]/+page.svelte', import.meta.url));
 const pagina = readFileSync(PAGINA, 'utf8');
 // Un file VUOTO passa il regex qui sotto senza che nulla sia stato verificato
 // (clodia-platform#290): la scorciatoia «non c'è» perché non c'è nemmeno la

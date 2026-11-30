@@ -42,11 +42,12 @@
  * consumati via `fetch` + `authHeaders()` (`ArtifactCanvas`, `preview/`): lì
  * l'header c'è, ed è la firma a essere inutile.
  */
+import { fileURLToPath } from 'node:url';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { leggiSorgente, senzaCommenti } from './lib/sorgente.mjs';
 
-const RADICE = new URL('../src', import.meta.url).pathname;
+const RADICE = fileURLToPath(new URL('../src', import.meta.url));
 /** Il modulo condiviso: unico posto da cui un download deve nascere. */
 const MODULO = 'src/lib/download.ts';
 
