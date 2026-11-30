@@ -85,7 +85,10 @@ shim="$TMP/clodia-app"
 sed -e "s#@CLODIA_SRC@#$repo#g" -e "s#@CLODIA_REPO@#$repo#g" "$HERE/clodia-app" > "$shim"
 out="$(bash "$shim" 2>&1)"; code=$?
 [ "$code" = 2 ] && grep -q "clodia-app update" <<<"$out" && ok "shim usage" || ko "shim usage ($code)"
-out="$(HOME="$TMP/nohome" bash "$shim" version 2>&1)"
+out="$(CLODIA_APP_DIRS="$TMP/noapps" bash "$shim" version 2>&1)"
 grep -q "not installed" <<<"$out" && ok "shim version without an app" || ko "shim version: $out"
+mkapp "$TMP/apps2/Clodia.app" x
+out="$(CLODIA_APP_DIRS="$TMP/noapps:$TMP/apps2" bash "$shim" version 2>&1)"
+grep -q "$TMP/apps2/Clodia.app" <<<"$out" && ok "shim finds the app in the configured dirs" || ko "shim dirs: $out"
 
 exit "$FAIL"

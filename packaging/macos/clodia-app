@@ -16,10 +16,14 @@ BUNDLE_ID="io.github.r-clodia.clodia"
 
 die() { echo "error: $*" >&2; exit 1; }
 
+# Where an installed Clodia.app is looked for (overridable for tests).
+APP_DIRS="${CLODIA_APP_DIRS:-/Applications:$HOME/Applications}"
+
 installed_app() {
-  local p
-  for p in "/Applications/Clodia.app" "$HOME/Applications/Clodia.app"; do
-    [ -d "$p" ] && { echo "$p"; return 0; }
+  local d
+  local IFS=':'
+  for d in $APP_DIRS; do
+    [ -d "$d/Clodia.app" ] && { echo "$d/Clodia.app"; return 0; }
   done
   return 1
 }
