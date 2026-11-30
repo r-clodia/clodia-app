@@ -76,6 +76,8 @@
 		type ChannelFile,
 	} from '$lib/api/client';
 	import { getTopicAgentsMd, saveTopicAgentsMd, type TopicAgentsMd } from '$lib/api/client';
+	import { getTopicListen, type ListenSource } from '$lib/api/client';
+	import { copyAddress } from '$lib/clipboard';
 	import { openSignedFile } from '$lib/download';
 	import { toastSuccess, toastError } from '$lib/stores/toasts';
 	import { expandChannelAliases } from '$lib/channelAliases';
@@ -1309,6 +1311,26 @@
 	let toolsPanel: TopicToolsPanel | undefined;
 	let listenPanel: ListenPanel | undefined;
 	let listenCount: number | null = null;
+	// The room's own inbox (#745): loaded once per room, then kept current by
+	// the «In ascolto» panel's `sources` event. No request per poll cycle.
+	let roomInbox: ListenSource | null = null;
+	let roomInboxFor = '';
+	$: if (tier && name && `${tier}/${name}` !== roomInboxFor) {
+		roomInboxFor = `${tier}/${name}`;
+		roomInbox = null;
+		void loadRoomInbox(roomInboxFor);
+	}
+	async function loadRoomInbox(room: string) {
+		try {
+			const r = await getTopicListen(tier, name);
+			if (room === roomInboxFor) roomInbox = (r.sources ?? []).find((s) => s.fixed) ?? null;
+		} catch {
+			if (room === roomInboxFor) roomInbox = null;
+		}
+	}
+	function onListenSources(sources: ListenSource[]) {
+		roomInbox = sources.find((s) => s.fixed) ?? null;
+	}
 
 	// ── A link I post → «＋ Fonte» (clodia-platform#663) ──────────────────
 	// The room's Fonti come from the Strumenti panel (it loads the lists);
@@ -2512,6 +2534,14 @@
 			<TrifectaBadge profile={info?.trifecta} taint={info?.taint}
 				canReset={isOwner}
 				onReset={doResetTrifecta} />
+			{#if roomInbox}
+				<!-- The channel's inbox, one click from the header (#745). -->
+				{@const inactive = roomInbox.active === false}
+				<button type="button" class="room-inbox" disabled={inactive}
+					title={inactive ? 'Casella del canale non attiva: manca la casella della colonia' : `Copia l'indirizzo della casella del canale: ${roomInbox.address}`}
+					aria-label={inactive ? 'Casella del canale non attiva: manca la casella della colonia' : `Copia l'indirizzo della casella del canale: ${roomInbox.address}`}
+					on:click={() => roomInbox && void copyAddress(roomInbox.address)}>📭</button>
+			{/if}
 			<button type="button" class="reset-context" on:click={resetContext} disabled={resetting || sending}>
 				{resetting ? 'Reset…' : 'Reset contesto'}
 			</button>
@@ -3565,10 +3595,12 @@
 		{#if principale}
 			<ListenPanel {tier} {name} bind:this={listenPanel} canEdit={isOwner || $isAdmin}
 				azioni={azioniTopic} {azioneBusy} mode={modo} on:count={(e) => (listenCount = e.detail)}
+				on:sources={(e) => onListenSources(e.detail)}
 				on:azione={(e) => onAzioneClick(e.detail)} />
 		{:else}
 			<ListenPanel {tier} {name} canEdit={isOwner || $isAdmin} mode={modo}
-				azioni={azioniTopic} {azioneBusy} on:azione={(e) => onAzioneClick(e.detail)} />
+				azioni={azioniTopic} {azioneBusy} on:azione={(e) => onAzioneClick(e.detail)}
+				on:sources={(e) => onListenSources(e.detail)} />
 		{/if}
 	{/key}
 {/snippet}
@@ -3963,6 +3995,9 @@
 	.input-tools .connect-input:hover { border-color: var(--accent) !important; background: rgba(255,107,61,.08) !important; }
 	.input-tools .conn-chip { display: inline-flex; align-items: center; gap: 3px; max-width: 160px; height: 20px; padding: 0 7px !important; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; background: rgba(127,127,127,.12) !important; border: 1px solid var(--border) !important; color: var(--fg) !important; }
 	.input-tools .conn-chip:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
+	.room-inbox { background: transparent; border: none; padding: 0 .25rem; font-size: 1rem; line-height: 1; cursor: pointer; opacity: .85; }
+	.room-inbox:hover:not(:disabled) { opacity: 1; }
+	.room-inbox:disabled { cursor: default; opacity: .35; filter: grayscale(1); }
 	.composer-modal-backdrop { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.55); }
 	.composer-modal { width: min(760px, 100%); max-height: min(720px, calc(100vh - 40px)); display: flex; flex-direction: column; gap: 12px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 18px 55px rgba(0,0,0,.45); }
 	.composer-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

@@ -3,6 +3,14 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.6.3 · 2026-11-30
+
+- **Room header** (clodia-platform#745): 📭 next to the trifecta badge copies the channel's inbox
+  address.
+  - It is greyed out with an explanation when the colony mailbox is not configured.
+  - The copy helper is shared with «In ascolto» (`web/src/lib/clipboard.js`).
+  - The address is loaded once per room, not on every poll.
+
 ## 0.6.2 · 2026-11-30
 
 - Topic tabs (clodia-platform#778):
