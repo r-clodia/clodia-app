@@ -24,6 +24,7 @@
 	import { page } from '$app/stores';
 	import '../app.css';
 	import Sidebar from '$lib/components/Sidebar.svelte';
+	import { isTopicTab } from '$lib/topicTab';
 	import Toaster from '$lib/components/Toaster.svelte';
 	import LoginScreen from '$lib/components/LoginScreen.svelte';
 	import SetupScreen from '$lib/components/SetupScreen.svelte';
@@ -179,6 +180,12 @@
 {:else if !loggedIn}
 	<!-- Non loggato: si vede SOLO il modulo di login, nient'altro. -->
 	<LoginScreen />
+{:else if isTopicTab($page.url)}
+	<!-- A topic's dedicated tab (clodia-platform#777): only the chat, no navbar.
+	     The way back to the navbar is the Home tab. -->
+	<main class="main solo">
+		<slot />
+	</main>
 {:else if $page.url.pathname.startsWith('/preview/')}
 	<!-- Anteprima artefatto: finestra "chromeless" (aperta in popup), nessuna shell
 	     dell'app. L'artefatto vive in un iframe sandbox dentro la pagina di preview. -->
@@ -221,6 +228,15 @@
 		/* il contenuto scrolla qui dentro, non sul body */
 		min-height: 0;
 		overflow-y: auto;
+	}
+
+	/* A topic tab (#777): the chat alone, at the full height of the window,
+	   like the shell (same --ui-zoom compensation). */
+	.main.solo {
+		display: block;
+		height: calc(100vh / var(--ui-zoom, 1));
+		height: calc(100dvh / var(--ui-zoom, 1));
+		overflow: hidden;
 	}
 
 

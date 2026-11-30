@@ -21,7 +21,7 @@
 	import DeleteResourceDialog from '$lib/components/DeleteResourceDialog.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-	import { TIERS, dateLabel, instanceLabel, originLabel, parseInstanceId, scopeHref, sizeLabel } from '$lib/databases.js';
+	import { TIERS, dateLabel, instanceLabel, originLabel, parseInstanceId, scopeHref, scopeTarget, sizeLabel } from '$lib/databases.js';
 	import { toastError, toastSuccess } from '$lib/stores/toasts';
 
 	// ─────────────────────────────────────────────────────────────────────────
@@ -473,7 +473,7 @@
 					</div>
 					<div class="db-scopes" style="margin-top:8px">
 						<span class="db-small">Importato in:</span>
-						{#each entry.imported_by_scopes as s (s)}<a href={scopeHref(s)}>{s}</a>{:else}<span class="db-small">nessuno spazio</span>{/each}
+						{#each entry.imported_by_scopes as s (s)}<a href={scopeHref(s)} target={scopeTarget(s)}>{s}</a>{:else}<span class="db-small">nessuno spazio</span>{/each}
 					</div>
 				</section>
 			{/if}

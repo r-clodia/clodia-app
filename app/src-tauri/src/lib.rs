@@ -114,6 +114,106 @@ fn is_download(url: &Url) -> bool {
     !frontdoor::routes::html_bypass("GET", &pq, "text/html")
 }
 
+/// The tab key of a topic-tab URL (clodia-platform#777): the decoded
+/// `/topics/<tier>/<name>` path when the URL carries `tab=1`, else `None`.
+pub fn topic_tab_key(url: &Url) -> Option<String> {
+    if !url.query_pairs().any(|(k, v)| k == "tab" && v == "1") {
+        return None;
+    }
+    let segments: Vec<String> = url
+        .path_segments()?
+        .filter(|s| !s.is_empty())
+        .map(|s| url::form_urlencoded::parse(format!("x={s}").as_bytes()).next().map(|(_, v)| v.into_owned()).unwrap_or_default())
+        .collect();
+    match segments.as_slice() {
+        [topics, tier, name] if topics == "topics" => Some(format!("/topics/{tier}/{name}")),
+        _ => None,
+    }
+}
+
+/// On macOS, make `tab` a native tab of the Home window, whatever the
+/// system's "prefer tabs" setting (clodia-platform#777).
+#[cfg(target_os = "macos")]
+fn add_as_tab(handle: &tauri::AppHandle, tab: &tauri::WebviewWindow) {
+    let (Some(home), tab) = (handle.get_webview_window("main"), tab.clone()) else { return };
+    let _ = handle.run_on_main_thread(move || {
+        if let (Ok(h), Ok(t)) = (home.ns_window(), tab.ns_window()) {
+            // SAFETY: both pointers are live NSWindows owned by Tauri, used on
+            // the main thread.
+            #[allow(unused_unsafe)]
+            unsafe {
+                let h = &*(h as *const objc2_app_kit::NSWindow);
+                let t = &*(t as *const objc2_app_kit::NSWindow);
+                h.addTabbedWindow_ordered(t, objc2_app_kit::NSWindowOrderingMode::Above);
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn add_as_tab(_handle: &tauri::AppHandle, _tab: &tauri::WebviewWindow) {}
+
+/// What a `window.open` in any Clodia window does (clodia-platform#755, #777).
+fn new_window_handler(
+    handle: tauri::AppHandle,
+    origin: Option<String>,
+) -> impl Fn(Url, tauri::webview::NewWindowFeatures) -> NewWindowResponse<tauri::Wry> + Send + 'static {
+    move |url, features| {
+        let same_origin = origin.as_deref().map(|o| url.origin().ascii_serialization() == o).unwrap_or(false);
+        if same_origin && is_download(&url) {
+            let target = url.to_string();
+            tauri::async_runtime::spawn(async move {
+                if let Ok(path) = download::fetch_to(&target, &download::downloads_dir()).await {
+                    let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
+                }
+            });
+            return NewWindowResponse::Deny;
+        }
+        // A topic tab: one per topic, brought forward when already open. An
+        // about:blank window is a topic tab whose topic is not known yet (it is
+        // opened inside the click, then pointed at the topic: openTopicTabAfter).
+        let key = if same_origin { topic_tab_key(&url) } else { None };
+        let blank = url.as_str() == "about:blank";
+        if let Some(key) = &key {
+            for w in handle.webview_windows().values() {
+                if w.url().ok().as_ref().and_then(topic_tab_key).as_deref() == Some(key.as_str()) {
+                    let _ = w.set_focus();
+                    return NewWindowResponse::Deny;
+                }
+            }
+        }
+        if key.is_some() || blank || same_origin {
+            let tab = key.is_some() || blank;
+            let label = format!("{}{}", if tab { "topic-" } else { "w" }, WINDOW_SEQ.fetch_add(1, Ordering::Relaxed));
+            let mut builder = WebviewWindowBuilder::new(&handle, label, WebviewUrl::External(url.clone()))
+                .window_features(features)
+                .title("Clodia")
+                .on_navigation(|_url| true)
+                .on_new_window(new_window_handler(handle.clone(), origin.clone()))
+                .on_document_title_changed(|w, title| {
+                    let _ = w.set_title(&title);
+                });
+            if tab {
+                builder = builder.tabbing_identifier(TABBING_ID);
+            }
+            return match builder.build() {
+                Ok(window) => {
+                    if tab {
+                        add_as_tab(&handle, &window);
+                    }
+                    NewWindowResponse::Create { window }
+                }
+                Err(_) => NewWindowResponse::Deny,
+            };
+        }
+        let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+        NewWindowResponse::Deny
+    }
+}
+
+/// Home and the topic tabs share it, so macOS groups them as tabs.
+const TABBING_ID: &str = "clodia";
+
 pub fn run() {
     let data_dir = config::data_dir();
     let start = prepare(&data_dir);
@@ -154,50 +254,22 @@ pub fn run() {
                 }
                 Start::Problem(msg) => (problem_page(msg), None),
             };
-            let new_window_origin = origin.clone();
+            // The main window is the Home tab: the full shell, and the way back
+            // to the navbar from the topic tabs (clodia-platform#777).
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-                .title("Clodia")
+                .title("Home")
+                .tabbing_identifier(TABBING_ID)
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(720.0, 480.0)
                 // Top-level navigation stays allowed: the MCP OAuth flow leaves
                 // and returns in the same tab (clodia-platform#755).
                 .on_navigation(|_url| true)
-                .on_new_window(move |url, features| {
-                    let same_origin = new_window_origin
-                        .as_deref()
-                        .map(|o| url.origin().ascii_serialization() == o)
-                        .unwrap_or(false);
-                    if same_origin && is_download(&url) {
-                        let target = url.to_string();
-                        tauri::async_runtime::spawn(async move {
-                            if let Ok(path) = download::fetch_to(&target, &download::downloads_dir()).await {
-                                let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
-                            }
-                        });
-                        return NewWindowResponse::Deny;
-                    }
-                    if same_origin {
-                        let label = format!("w{}", WINDOW_SEQ.fetch_add(1, Ordering::Relaxed));
-                        let built = WebviewWindowBuilder::new(&handle, label, WebviewUrl::External(url.clone()))
-                            .window_features(features)
-                            .title("Clodia")
-                            .on_document_title_changed(|w, title| {
-                                let _ = w.set_title(&title);
-                            })
-                            .build();
-                        return match built {
-                            Ok(window) => NewWindowResponse::Create { window },
-                            Err(_) => NewWindowResponse::Deny,
-                        };
-                    }
-                    let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
-                    NewWindowResponse::Deny
-                })
+                .on_new_window(new_window_handler(handle.clone(), origin))
                 .build()?;
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the main window quits the app, popups included.
+            // Closing Home quits the app, topic tabs and popups included.
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { .. } = event {
                     window.app_handle().exit(0);
@@ -217,6 +289,18 @@ mod tests {
         assert!(is_download(&Url::parse("http://127.0.0.1:7842/topics/S/n/download?p=a").unwrap()));
         assert!(is_download(&Url::parse("http://127.0.0.1:7842/x/file").unwrap()));
         assert!(!is_download(&Url::parse("http://127.0.0.1:7842/preview/S/n?path=a").unwrap()));
+    }
+
+    #[test]
+    fn topic_tab_keys() {
+        let k = |u: &str| topic_tab_key(&Url::parse(u).unwrap());
+        assert_eq!(k("http://127.0.0.1:7842/topics/SEAL-1/acme?tab=1"), Some("/topics/SEAL-1/acme".into()));
+        assert_eq!(k("http://127.0.0.1:7842/topics/SEAL-1/acme/?tab=1#m-3"), Some("/topics/SEAL-1/acme".into()));
+        assert_eq!(k("http://127.0.0.1:7842/topics/SEAL-1/a%20b?tab=1"), Some("/topics/SEAL-1/a b".into()));
+        assert_eq!(k("http://127.0.0.1:7842/topics/SEAL-1/acme"), None);
+        assert_eq!(k("http://127.0.0.1:7842/topics?tab=1"), None);
+        assert_eq!(k("http://127.0.0.1:7842/topics/SEAL-1/acme/download?tab=1"), None);
+        assert_eq!(k("http://127.0.0.1:7842/preview/SEAL-1/acme?tab=1"), None);
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import { get } from 'svelte/store';
+import { topicTabHref } from '$lib/topicTab';
 import { browser } from '$app/environment';
 import { session } from '$lib/auth/session';
 import { toastInfo } from '$lib/stores/toasts';
@@ -49,9 +50,9 @@ function mentionsFor(value: unknown): string[] {
 	return value.map((v) => String(v).toLowerCase());
 }
 
+/** The topic's tab at the mentioned message (#777). */
 function topicHref(tier: string, name: string, id: string): string {
-	const base = `/topics/${encodeURIComponent(tier)}/${encodeURIComponent(name)}`;
-	return id ? `${base}#m-${encodeURIComponent(id)}` : base;
+	return topicTabHref(tier, name, id || undefined);
 }
 
 function snippet(text: string): string {

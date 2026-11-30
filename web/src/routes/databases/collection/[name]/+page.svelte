@@ -26,6 +26,7 @@
 		dateLabel,
 		originLabel,
 		scopeHref,
+		scopeTarget,
 		sizeLabel,
 		uploadProblem,
 		uploadNote,
@@ -423,7 +424,7 @@
 				</div>
 				<div class="db-scopes" style="margin-top:8px">
 					<span class="db-small">Importata in:</span>
-					{#each entry.imported_by_scopes as s (s)}<a href={scopeHref(s)}>{s}</a>{:else}<span class="db-small">nessuno spazio</span>{/each}
+					{#each entry.imported_by_scopes as s (s)}<a href={scopeHref(s)} target={scopeTarget(s)}>{s}</a>{:else}<span class="db-small">nessuno spazio</span>{/each}
 				</div>
 			</section>
 		{/if}

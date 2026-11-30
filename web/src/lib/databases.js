@@ -1,3 +1,4 @@
+import { topicTabHref, topicTabTarget } from './topicTab.js';
 /**
  * Helpers of the Databases pages (clodia-platform#672).
  *
@@ -106,15 +107,21 @@ export function entryHref(entry, isAdmin) {
 	return entry.kind === 'rag' ? collectionHref(entry.name, scope) : datastoreHref(entry.name, scope);
 }
 
-/** `"SEAL-2/name"` → `/topics/SEAL-2/name`; `"job:7"` → `/jobs/7` (#670).
+/** `"SEAL-2/name"` → the topic's tab (#777); `"SEAL-2"` → `/topics/SEAL-2`;
+ * `"job:7"` → `/jobs/7` (#670).
  * @param {string} s */
 export function scopeHref(s) {
 	const job = /^job:(\d+)$/.exec(String(s));
 	if (job) return `/jobs/${job[1]}`;
 	const i = String(s).indexOf('/');
-	return i < 0
-		? `/topics/${encodeURIComponent(s)}`
-		: `/topics/${encodeURIComponent(s.slice(0, i))}/${encodeURIComponent(s.slice(i + 1))}`;
+	return i < 0 ? `/topics/${encodeURIComponent(s)}` : topicTabHref(s.slice(0, i), s.slice(i + 1));
+}
+
+/** The link target for `scopeHref(s)`: a topic opens in its own tab (#777).
+ * @param {string} s */
+export function scopeTarget(s) {
+	const i = String(s).indexOf('/');
+	return /^job:/.test(String(s)) || i < 0 ? undefined : topicTabTarget(s.slice(0, i), s.slice(i + 1));
 }
 
 /** @param {number | null | undefined} n */
