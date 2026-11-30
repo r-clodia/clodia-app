@@ -53,6 +53,16 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: ${{ needs.versions.outputs.uv }}
+      # On Linux, test_577 runs the real uid sandbox through sudo: the sandbox
+      # uid must be able to read the interpreter and the packages, and the
+      # runner's home is not world-readable. Keep both under /opt there.
+      - name: interpreter and environment readable by the sandbox uid (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /opt/uv-python /opt/venv
+          sudo chown -R "$USER" /opt/uv-python /opt/venv
+          echo "UV_PYTHON_INSTALL_DIR=/opt/uv-python" >> "$GITHUB_ENV"
+          echo "UV_PROJECT_ENVIRONMENT=/opt/venv/${{ matrix.component }}" >> "$GITHUB_ENV"
       - name: Install locked dependencies
         working-directory: ${{ matrix.component }}
         run: uv sync --frozen --python "${{ needs.versions.outputs.python }}"

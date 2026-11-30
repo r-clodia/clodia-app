@@ -109,6 +109,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--one", metavar="T", help="run only this module, class or method, in the same sandbox")
     a = p.parse_args(argv)
+    # The suites print non-ASCII text (arrows, accents); a Windows console
+    # defaults to cp1252 and would make the runner crash, not the tests.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
     cmd = [a.python, "-m", "unittest", "discover", "-s", "server", "-t", ".", "-p", "test_*.py"]
     if a.one:

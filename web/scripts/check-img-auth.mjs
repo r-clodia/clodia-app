@@ -28,10 +28,11 @@
  * - `/api/agents/<n>/pfp`: gli avatar non stanno in un compartimento (misurato:
  *   200 senza header).
  */
+import { fileURLToPath } from 'node:url';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const RADICE = new URL('../src', import.meta.url).pathname;
+const RADICE = fileURLToPath(new URL('../src', import.meta.url));
 const APERTI = [/\/profile\/logo/, /\/api\/agents\/[^`'"]*\/pfp/];
 
 function sorgenti(dir) {
