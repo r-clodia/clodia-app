@@ -2752,11 +2752,14 @@ export interface Toolbox {
 	/** The MCP form (clodia-platform#620). Absent on a gateway before 2.138.0:
 	 *  the panel then falls back to the per-verb toolbox. */
 	mcp_catalogue?: Record<string, McpInfo>;
-	mcp?: Record<string, { resources: McpResource[] }>;
+	mcp?: Record<string, { resources: McpResource[]; verbs?: Record<string, 'ask' | 'deny'> }>;
 	/** Ignored, like `except`. */
 	except_mcp?: Record<string, Record<string, string>>;
 	/** Drive folders linked to the room: Google resources, read only here. */
 	linked_folders?: string[];
+	/** The same folders with their mount names, which removing one needs
+	 *  (clodia-platform#779). Absent on an older gateway. */
+	drive_folders?: { mount: string; folder: string; uri: string }[];
 }
 
 /** One MCP a room can authorise (#620): a pack connector family (Google is
@@ -2769,8 +2772,18 @@ export interface McpInfo {
 	verbs: string[];
 	/** The verbs that write or leave. */
 	write: string[];
-	/** The resource kinds its verbs reach, from the connector manifests. */
-	schemes: { scheme: string; direction: string; verbs: string[] }[];
+	/** The resource kinds its verbs reach, from the connector manifests; with
+	 *  what a popup needs to ask for one (clodia-platform#779). */
+	schemes: {
+		scheme: string; direction: string; verbs: string[];
+		label?: string; wildcard?: boolean; placeholder?: string;
+		forms?: { label: string; example: string }[];
+	}[];
+	/** Each verb with its description and whether it acts on a resource
+	 *  (clodia-platform#779). Absent on an older gateway. */
+	verbs_detail?: { verb: string; description: string; transitive: boolean }[];
+	/** Any of its verbs acts on a resource. */
+	transitive?: boolean;
 	/** False when the backend names its own verbs and the gateway cannot list
 	 *  them from here. */
 	enumerable: boolean;
@@ -2806,7 +2819,8 @@ export interface McpResource {
 export type McpToolAction =
 	| { action: 'enable_mcp' | 'disable_mcp'; mcp: string }
 	| { action: 'set_resource'; mcp: string; uri: string; effect: McpEffect; verbs?: string[] }
-	| { action: 'unset_resource'; mcp: string; uri: string };
+	| { action: 'unset_resource'; mcp: string; uri: string }
+	| { action: 'set_verb'; mcp: string; verb: string; effect: McpEffect };
 
 export type ToolboxAction = 'enable' | 'disable';
 
@@ -2840,6 +2854,17 @@ export async function setChannelMcp(
 	tier: string, name: string, body: McpToolAction, opts: RequestOptions = {}
 ): Promise<unknown> {
 	return apiPost(channelToolsPath(tier, name), body, opts);
+}
+
+/** Owner (a person): link or unlink a Drive folder for the room
+ *  (clodia-platform#779). `add` takes the folder id; `remove` the mount name
+ *  from `Toolbox.drive_folders`. */
+export async function editDriveFolder(
+	tier: string, name: string,
+	body: { action: 'add'; folder: string; mount?: string } | { action: 'remove'; mount: string },
+	opts: RequestOptions = {}
+): Promise<unknown> {
+	return apiPost(`/clodia/channels/${encodeURIComponent(tier)}/${encodeURIComponent(name)}/drive-folder`, body, opts);
 }
 
 /** The verbs enabled outside a room (DMs, jobs not bound to a topic). */

@@ -41,6 +41,7 @@
 	import ToolboxPicker from '$lib/components/ToolboxPicker.svelte';
 	import ConnectorIcon from '$lib/components/ConnectorIcon.svelte';
 	import RoomList from '$lib/components/RoomList.svelte';
+	import { ROOM_LISTS, listEntries, schemeOf } from '$lib/roomLists.js';
 	import UriLabel from '$lib/components/UriLabel.svelte';
 	import { AVVISO_GRUPPO } from '$lib/connettori';
 	import { toastError, toastSuccess } from '$lib/stores/toasts';
@@ -114,43 +115,17 @@
 	}
 
 	// ── The room's lists, by tool (clodia-platform#662) ────────────────────
+	// Defined once in `$lib/roomLists.js`, shared with the chip popups (#779).
 	type Dir = 'egress' | 'ingress';
-	type ListDef = {
-		title: string; hint?: string; dirs: Dir[]; schemes: string[];
-		scheme: string; placeholder: string;
-	};
-	const LISTS: Record<string, ListDef[]> = {
-		web: [
-			{ title: 'Fonti', dirs: ['ingress'], schemes: ['https', 'http'], scheme: '',
-				hint: 'Siti letti senza conferma. https:* = tutto il web, solo in lettura.',
-				placeholder: 'https://sito.it/ oppure https:*' },
-			{ title: 'Destinazioni', dirs: ['egress'], schemes: ['https', 'http'], scheme: '',
-				hint: 'Siti a cui si può scrivere.', placeholder: 'https://api.sito.it/' }
-		],
-		email: [
-			{ title: 'Mittenti', dirs: ['ingress'], schemes: ['mailfrom'], scheme: 'mailfrom',
-				hint: 'La loro posta arriva in questo canale.', placeholder: 'nome@dominio.it oppure *@dominio.it' },
-			{ title: 'Destinatari', dirs: ['egress'], schemes: ['mailto'], scheme: 'mailto',
-				hint: 'Indirizzi a cui si scrive senza conferma.', placeholder: 'nome@dominio.it oppure *@dominio.it' }
-		],
-		whatsapp: [
-			{ title: 'Gruppi e contatti', dirs: ['ingress', 'egress'], schemes: ['wa'], scheme: 'wa',
-				placeholder: 'numero (+39…) o id del gruppo' }
-		]
-	};
+	type ListDef = (typeof ROOM_LISTS)[string][number];
+	const LISTS = ROOM_LISTS;
 	const LISTED = new Set(Object.values(LISTS).flatMap((ls) => ls.flatMap((l) => l.schemes)));
 	// `inbox:`/`outbox:` are mailbox links: shown by the Email card's Caselle.
 	const HIDDEN = new Set(['inbox', 'outbox']);
-	const schemeOf = (u: string) => u.split(':')[0].toLowerCase();
 
 	let scope: { egress: string[]; ingress: string[]; labels?: Record<string, UriLabelInfo> } | null = null;
 
-	$: entriesOf = (l: ListDef) => {
-		const seen = new Set<string>();
-		for (const d of l.dirs)
-			for (const u of scope?.[d] ?? []) if (l.schemes.includes(schemeOf(u))) seen.add(u);
-		return [...seen];
-	};
+	$: entriesOf = (l: ListDef) => listEntries(scope, l);
 	$: otherEntries = (['ingress', 'egress'] as Dir[]).flatMap((d) =>
 		(scope?.[d] ?? [])
 			.filter((u) => !LISTED.has(schemeOf(u)) && !HIDDEN.has(schemeOf(u)))

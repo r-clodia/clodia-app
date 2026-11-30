@@ -17,7 +17,7 @@ if (entryUri('recipient', ' Mario@Acme.it ').uri !== 'mailto:mario@acme.it') fai
 if (!('error' in entryUri('recipient', 'a@b.it, c@d.it'))) fail('never a list');
 
 const page = readFileSync('src/routes/topics/[tier]/[name]/+page.svelte', 'utf8');
-if (!/apriComando\(c\.kind === 'mail' \? 'mail' : 'connect'\)/.test(page)) fail('the ✉️ chip opens «Posta», the other chips «Connetti»');
+if (!/if \(c\.popup === 'mail'\) apriComando\('mail'\);/.test(page)) fail('the ✉️ chip opens «Posta»');
 if (!/<MailListsPopup /.test(page)) fail('the popup is mounted');
 const pop = readFileSync('src/lib/components/MailListsPopup.svelte', 'utf8');
 if (!/editTopicEgressScope\(tier, name, kind === 'sender' \? 'ingress' : 'egress', action, e\.uri\)/.test(pop)) fail('add and remove on the room lists');

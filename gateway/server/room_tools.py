@@ -205,6 +205,9 @@ def gated_of(enablable: dict[str, list[str]]) -> list[str]:
 _PACK_AS_ONE: dict[str, tuple[str, str]] = {"google-pack": ("google", "Google Workspace")}
 
 EFFECTS = ("allow", "ask", "deny")
+#: What a per-method override of a room can store (#779): `allow` is the
+#: default of an authorised MCP, so setting it removes the override.
+VERB_EFFECTS = ("ask", "deny")
 
 
 def _registry():
@@ -321,9 +324,75 @@ def mcp_catalogue() -> dict[str, dict]:
                     # A prefix mapping (`github.create_`) names a family: `*`.
                     v = f"{m.verb}*" if getattr(m, "prefix", False) else m.verb
                     schemes.setdefault((m.scheme, m.direction), set()).add(v)
-        e["schemes"] = [{"scheme": sc, "direction": d, "verbs": sorted(v)}
+        e["schemes"] = [{"scheme": sc, "direction": d, "verbs": sorted(v),
+                         **_scheme_detail(reg, e["namespaces"], sc)}
                         for (sc, d), v in sorted(schemes.items())]
+    descriptions = _tool_descriptions()
+    for e in out.values():
+        _add_verbs_detail(e, descriptions)
     return out
+
+
+def _scheme_detail(reg, namespaces: list[str], scheme: str) -> dict:
+    """What a popup needs to ask for a resource of `scheme` (#779): its label,
+    whether `<scheme>:*` is allowed, and its accepted forms with an example."""
+    for c in (getattr(reg, "connectors", None) or ()):
+        if c.namespace not in namespaces:
+            continue
+        for sc in getattr(c, "schemes", None) or ():
+            if getattr(sc, "name", None) != scheme:
+                continue
+            forms = [{"label": f.label, "example": f.example}
+                     for f in getattr(sc, "forms", ()) or ()]
+            return {"label": sc.label or scheme, "wildcard": bool(getattr(sc, "wildcard", True)),
+                    "forms": forms, "placeholder": next((f["example"] for f in forms if f["example"]), "")}
+    return {"label": scheme, "wildcard": True, "forms": [], "placeholder": ""}
+
+
+def _tool_descriptions() -> dict[str, str]:
+    """`{verb: description}` of the tools the gateway serves and the ones its
+    mounted backends listed, for the methods popup (#779)."""
+    out: dict[str, str] = {}
+    try:
+        from . import main
+        tools = list(main._all_native_tools()) + list(main._component_tools())
+    except Exception:  # noqa: BLE001
+        tools = []
+    try:
+        from . import proxy
+        for ts in proxy._TOOL_CACHE.values():
+            tools.extend(ts or [])
+    except Exception:  # noqa: BLE001
+        pass
+    for t in tools:
+        name = str(getattr(t, "name", "") or "")
+        if name and name not in out:
+            out[name] = " ".join(str(getattr(t, "description", "") or "").split())[:300]
+    return out
+
+
+def transitive_verbs(entry: dict) -> set[str]:
+    """The MCP's verbs that act on a resource (#779): mapped to a scheme by a
+    connector (a prefix family covers its members), or naming their resource
+    through the serving component (#635). The rest are intransitive."""
+    mapped = {v for sc in entry.get("schemes") or [] for v in sc.get("verbs") or []}
+    families = [v[:-1] for v in mapped if v.endswith("*")]
+    out = {v for v in entry.get("verbs") or []
+           if v in mapped or any(v.startswith(f) for f in families)}
+    try:
+        from .authz_runtime import _component_named_verbs
+        out |= _component_named_verbs(entry)
+    except Exception:  # noqa: BLE001 — no component lookup, mappings only
+        pass
+    return out
+
+
+def _add_verbs_detail(entry: dict, descriptions: dict[str, str]) -> None:
+    trans = transitive_verbs(entry) if entry.get("agent_verbs", True) else set()
+    entry["verbs_detail"] = [{"verb": v, "description": descriptions.get(v, ""),
+                              "transitive": v in trans}
+                             for v in entry.get("verbs") or []]
+    entry["transitive"] = bool(trans)
 
 
 def _capability_entries(groups: dict[str, dict]) -> dict[str, dict]:
@@ -417,7 +486,16 @@ def _mcp_entries(meta: dict) -> dict:
             if isinstance(r.get("verbs"), list):
                 row["verbs"] = sorted({str(v) for v in r["verbs"] if str(v).strip()})
             rows.append(row)
-        mcp[str(mid)] = {"resources": rows}
+        entry = {"resources": rows}
+        # Per-method overrides of this room (#779): only `ask` and `deny` are
+        # stored — `allow` is what authorising the MCP already means.
+        raw_v = val.get("verbs") if isinstance(val, dict) else None
+        if isinstance(raw_v, dict):
+            vo = {str(v).strip(): str(e or "").strip().lower() for v, e in raw_v.items()}
+            vo = {v: e for v, e in vo.items() if v and e in VERB_EFFECTS}
+            if vo:
+                entry["verbs"] = dict(sorted(vo.items()))
+        mcp[str(mid)] = entry
     return mcp
 
 
@@ -581,7 +659,9 @@ def _write(tier: str, name: str, mutate):
 def _serialise(tb: dict, mcp: dict) -> dict:
     out = {"enabled": sorted(set(tb["enabled"]))}
     if mcp:
-        out["mcp"] = {m: {"resources": v["resources"]} for m, v in sorted(mcp.items())}
+        out["mcp"] = {m: {"resources": v["resources"],
+                          **({"verbs": v["verbs"]} if v.get("verbs") else {})}
+                      for m, v in sorted(mcp.items())}
     return out
 
 
@@ -656,6 +736,44 @@ def set_resource(tier: str, name: str, mid: str, uri: str, effect: str | None,
         mcp[mid]["resources"] = sorted(rows, key=lambda r: r["uri"])
         return {"ok": True, "resources": mcp[mid]["resources"]}
     return _write_mcp(tier, name, mutate)
+
+
+def set_verb(tier: str, name: str, mid: str, verb: str, effect: str | None) -> dict:
+    """Allow, ask or disable one method of an authorised MCP in this room
+    (#779). `deny` hides the verb from every participant here (a room blanket
+    deny, `authz.available`); `ask` turns every call into a gate; `allow` (or
+    None) removes the override, so the verb is back to the MCP's default."""
+    e = _known_mcp(mid)
+    verb = str(verb or "").strip()
+    if not e.get("agent_verbs", True):
+        raise ToolboxError(f"{e['label']} non ha metodi per gli agenti")
+    if verb not in set(e["verbs"]):
+        raise ToolboxError(f"'{verb}' non è un metodo di {e['label']}")
+    if effect is not None and effect not in EFFECTS:
+        raise ToolboxError(f"effetto non valido: {effect} (ammessi: {', '.join(EFFECTS)})")
+
+    def mutate(meta, mcp):
+        if mid not in mcp:
+            raise ToolboxError(f"{e['label']} non è autorizzato in questa stanza")
+        vo = dict(mcp[mid].get("verbs") or {})
+        if effect in (None, "allow"):
+            vo.pop(verb, None)
+        else:
+            vo[verb] = effect
+        if vo:
+            mcp[mid]["verbs"] = dict(sorted(vo.items()))
+        else:
+            mcp[mid].pop("verbs", None)
+        return {"ok": True, "verbs": mcp[mid].get("verbs") or {}}
+    return _write_mcp(tier, name, mutate)
+
+
+def verb_overrides(meta: dict) -> dict[str, str]:
+    """`{verb: effect}` of every authorised MCP of the room (#779)."""
+    out: dict[str, str] = {}
+    for entry in _mcp_entries(meta).values():
+        out.update(entry.get("verbs") or {})
+    return out
 
 
 #: The room's lists, by tool (#662): which MCP a list entry belongs to. In:
