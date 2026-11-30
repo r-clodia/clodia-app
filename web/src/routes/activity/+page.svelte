@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageTitle from '$lib/components/PageTitle.svelte';
+	import { topicTabHref, topicTabTarget } from '$lib/topicTab';
 	import { onMount, onDestroy } from 'svelte';
 	import {
 		ApiError,
@@ -94,12 +95,12 @@
 		);
 	}
 
-	function topicHref(s: RuntimeSession): string | null {
+	/** The session's topic, if it has one the person can open (#777). */
+	function sessionTopic(s: RuntimeSession): { tier: string; name: string } | null {
 		if (s.context_kind === 'dm' || !s.topic) return null;
 		const match = String(s.topic).trim().match(/^(SEAL-[0-4])\/(.+)$/i);
 		if (!match) return null;
-		const [, tier, name] = match;
-		return `/topics/${encodeURIComponent(tier.toUpperCase())}/${encodeURIComponent(name)}`;
+		return { tier: match[1].toUpperCase(), name: match[2] };
 	}
 	function spawnLabel(s: RuntimeSession): string {
 		return s.spawn_id || s.agent;
@@ -169,9 +170,9 @@
 								<td class="ag"><AgentAvatar name={s.agent} size={22} /><span>{spawnLabel(s)}</span></td>
 								<td>
 									{#if s.topic}
-										{@const href = topicHref(s)}
-										{#if href}
-											<a class="ctx ctx-link" href={href}>{s.context_kind === 'dm' ? '✉︎' : '#'} {s.topic}</a>
+										{@const tt = sessionTopic(s)}
+										{#if tt}
+											<a class="ctx ctx-link" href={topicTabHref(tt.tier, tt.name)} target={topicTabTarget(tt.tier, tt.name)}>{s.context_kind === 'dm' ? '✉︎' : '#'} {s.topic}</a>
 										{:else}
 											<span class="ctx">{s.context_kind === 'dm' ? '✉︎' : '#'} {s.topic}</span>
 										{/if}
@@ -236,7 +237,7 @@
 						{#each usage as u, i (u.tier + '/' + u.name)}
 							<tr>
 								<td class="rank">{i + 1}</td>
-								<td><a class="ctx ctx-link" href={`/topics/${u.tier}/${u.name}`} title={u.title || u.name}># {u.name}</a>
+								<td><a class="ctx ctx-link" href={topicTabHref(u.tier, u.name)} target={topicTabTarget(u.tier, u.name)} title={u.title || u.name}># {u.name}</a>
 									<span class="rt">{u.tier}</span></td>
 								<td class="bar-col"><span class="bar" style="width: {usageMax ? Math.max(2, (u.value / usageMax) * 100) : 0}%"></span></td>
 								<td class="num">{fmtDuration(u.b.seconds)}</td>

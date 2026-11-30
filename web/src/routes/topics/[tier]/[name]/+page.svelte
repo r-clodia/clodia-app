@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageTitle from '$lib/components/PageTitle.svelte';
+	import { isTopicTab, topicPath, topicTabHref } from '$lib/topicTab';
 	import { sinceLastReset } from '$lib/contextReset';
 	import { FILE_ROOTS, citedDirs, linkifyFileRefs, parentDir } from '$lib/fileLinks';
 	import { connectedChips } from '$lib/connectedChips';
@@ -2588,7 +2589,7 @@
 	{#if retierOpen}
 		<RetierDialog tier={info?.tier || tier} {name}
 			on:close={() => (retierOpen = false)}
-			on:done={(e) => { retierOpen = false; window.location.assign(`/topics/${encodeURIComponent(e.detail.to)}/${encodeURIComponent(name)}`); }} />
+			on:done={(e) => { retierOpen = false; window.location.assign(isTopicTab($page.url) ? topicTabHref(e.detail.to, name) : topicPath(e.detail.to, name)); }} />
 	{/if}
 
 	{#if tierWarning}

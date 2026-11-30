@@ -32,6 +32,7 @@
 		packsOf,
 		parseInstanceId,
 		scopeHref,
+		scopeTarget,
 		sizeLabel,
 		statusLabel,
 		structuresOf,
@@ -202,7 +203,7 @@
 {#snippet scopes(e: DbCatalogueEntry)}
 	<div class="db-scopes">
 		{#each e.imported_by_scopes as s (s)}
-			<a href={scopeHref(s)} title="importato in {s}">{s}</a>
+			<a href={scopeHref(s)} target={scopeTarget(s)} title="importato in {s}">{s}</a>
 		{:else}
 			<span class="db-small">nessuno spazio lo importa</span>
 		{/each}

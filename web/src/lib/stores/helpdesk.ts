@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { openTopicTabAfter } from '$lib/topicTab';
 import { goto } from '$app/navigation';
 import { createOrOpenDm, postChannelMessage } from '$lib/api/client';
 import { isAdmin } from '$lib/stores/capabilities';
@@ -44,9 +45,12 @@ export async function askHelpdesk(message: string, ref?: HelpdeskRef): Promise<v
 		return;
 	}
 	try {
-		const dm = await createOrOpenDm(HELPDESK_AGENT);
-		if (message) await postChannelMessage(dm.tier, dm.name, message);
-		await goto(`/topics/${encodeURIComponent(dm.tier)}/${encodeURIComponent(dm.name)}`);
+		// The DM opens in its own tab (#777), opened inside the click.
+		await openTopicTabAfter(async () => {
+			const dm = await createOrOpenDm(HELPDESK_AGENT);
+			if (message) await postChannelMessage(dm.tier, dm.name, message);
+			return dm;
+		});
 	} catch (e) {
 		toastError('Assistenza', e instanceof Error ? e.message : String(e));
 	}

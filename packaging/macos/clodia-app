@@ -35,7 +35,7 @@ installed_version() {
 }
 
 latest_release_tag() {
-  git -C "$SRC" tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1
+  git -C "$SRC" tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true
 }
 
 # 0 when $1 > $2 as dotted versions.
@@ -52,6 +52,7 @@ cmd_update() {
     esac
   done
   [ -d "$SRC/.git" ] || die "no source checkout at $SRC; run install.sh first"
+  git -C "$SRC" remote set-url origin "$REPO_URL"
   git -C "$SRC" fetch --quiet --tags --prune --force origin
   if [ -z "$ref" ]; then
     local tag have

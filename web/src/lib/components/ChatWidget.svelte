@@ -19,6 +19,7 @@
 	 * confirmation asked in this DM would be visible only on the DM page.
 	 */
 	import { onDestroy, onMount, tick } from 'svelte';
+	import { openTopicTab } from '$lib/topicTab';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { renderMarkdown } from '$lib/markdown';
@@ -189,7 +190,7 @@
 
 	function openFull() {
 		if (!dm) return;
-		void goto(`/topics/${encodeURIComponent(dm.tier)}/${encodeURIComponent(dm.name)}`);
+		openTopicTab(dm.tier, dm.name);
 	}
 
 	// ── rendering ───────────────────────────────────────────────────────────
