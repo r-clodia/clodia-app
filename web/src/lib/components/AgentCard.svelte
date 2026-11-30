@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
+	import { openTopicTabAfter } from '$lib/topicTab';
 	import { goto } from '$app/navigation';
 	import AgentAvatar from './AgentAvatar.svelte';
 	import AgentName from './AgentName.svelte';
@@ -26,8 +27,9 @@
 		if (opening) return;
 		opening = true;
 		try {
-			const dm = await createOrOpenDm(agent.name);
-			await goto(`/topics/${dm.tier}/${dm.name}`);
+			// The DM opens in its own tab (#777), opened inside the click.
+			await openTopicTabAfter(() => createOrOpenDm(agent.name));
+			opening = false;
 		} catch (err) {
 			toastError(`Impossibile aprire il DM con ${title}.`, err instanceof Error ? err.message : String(err));
 			opening = false;

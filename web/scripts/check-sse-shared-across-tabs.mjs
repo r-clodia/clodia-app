@@ -104,8 +104,10 @@ if (live().length !== 0) fail('with no tab interested, no stream may stay open')
 
 // ── the sidebar link ───────────────────────────────────────────────────────
 const side = readFileSync('src/lib/components/Sidebar.svelte', 'utf8');
-if (!/target=\{isActive\(topicHref\(t\), \$page\.url\.pathname\) \? undefined : '_blank'\}/.test(side)) fail('a recent topic does not open in a new tab (the active one excepted)');
-if (!/rel=\{isActive\(topicHref\(t\), \$page\.url\.pathname\) \? undefined : 'noopener'\}/.test(side)) fail('the new tab must be opened with rel="noopener"');
+// #777: a recent topic opens in ITS OWN named tab (one per topic, reused),
+// not in an anonymous new tab. No `noopener`, which would defeat the reuse.
+if (!/href=\{topicTabHref\(t\.tier, t\.name\)\}/.test(side)) fail('a recent topic does not link to its topic tab (topicTabHref)');
+if (!/target=\{topicTabTarget\(t\.tier, t\.name\)\}/.test(side)) fail('a recent topic does not open in its named tab (topicTabTarget)');
 // The session must survive a noopener tab: it lives in localStorage.
 const sess = readFileSync('src/lib/auth/session.ts', 'utf8');
 if (!/localStorage\.getItem\(LS_KEY\)/.test(sess)) fail('the session is no longer in localStorage: a noopener tab would come up logged out');

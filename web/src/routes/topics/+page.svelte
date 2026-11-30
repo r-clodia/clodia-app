@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageTitle from '$lib/components/PageTitle.svelte';
+	import { openTopicTabAfter, topicTabHref, topicTabTarget } from '$lib/topicTab';
 	/**
 	 * TOPICS — vista a card di sola lettura dei topic di Clodia.
 	 *
@@ -265,14 +266,17 @@
 		creating = true;
 		createErr = '';
 		try {
-			const r = await createChannel({
-				name, tier: nTier, title: nTitle.trim() || name, type: nType,
-				...(nStorage === 'drive'
-					? { storage_config: { type: 'drive' as const, folder: nDriveFolder.trim() || undefined } }
-					: {})
+			// The new channel opens in its own tab (#777), opened inside the click.
+			await openTopicTabAfter(async () => {
+				const r = await createChannel({
+					name, tier: nTier, title: nTitle.trim() || name, type: nType,
+					...(nStorage === 'drive'
+						? { storage_config: { type: 'drive' as const, folder: nDriveFolder.trim() || undefined } }
+						: {})
+				});
+				showNew = false;
+				return r;
 			});
-			showNew = false;
-			await goto(`/topics/${r.tier}/${r.name}`);
 		} catch (e) {
 			createErr = e instanceof ApiError || e instanceof Error ? e.message : String(e);
 		} finally {
@@ -626,7 +630,8 @@
 				<div class="topic-actions" aria-label="Azioni topic">
 					<a
 						class="topic-action open-mini"
-						href={`/topics/${t.tier}/${t.name}`}
+						href={topicTabHref(t.tier, t.name)}
+						target={topicTabTarget(t.tier, t.name)}
 						title="Apri il canale"
 						aria-label={`Apri il canale di ${t.title || t.name}`}
 						on:click|stopPropagation
@@ -716,7 +721,7 @@
 				<!-- Corpo espanso: TLDR, top action point, contact agent -->
 				{#if expanded[keyOf(t)]}
 					<div class="card-body">
-						<a class="open-channel" href={`/topics/${t.tier}/${t.name}`} on:click|stopPropagation>
+						<a class="open-channel" href={topicTabHref(t.tier, t.name)} target={topicTabTarget(t.tier, t.name)} on:click|stopPropagation>
 							💬 Apri canale
 						</a>
 						<div class="status-row" on:click|stopPropagation on:keydown|stopPropagation role="presentation">

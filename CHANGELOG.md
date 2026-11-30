@@ -3,6 +3,17 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.6.0 · 2026-11-30
+
+- **Topic tabs** (clodia-platform#777, owner request):
+  - opening a topic's chat, from anywhere in the UI, opens a dedicated tab without the navbar,
+    reused per topic;
+  - in the desktop app the main window is **Home**, and on macOS topics open as native tabs
+    next to it;
+  - in a browser they are named browser tabs;
+  - links go through `web/src/lib/topicTab.js`, and the `check-topic-tab` guard keeps it that
+    way.
+
 ## 0.5.7 · 2026-11-30
 
 - CI Windows: the orchestrator baseline gets the 2% margin #748 uses for macOS (826 measured,
