@@ -14,6 +14,16 @@ Docker stack described in
   [clodia-platform](https://github.com/r-clodia/clodia-platform/issues), as for every
   Clodia repository.
 
+## Install on macOS
+
+Built from source, no Apple Developer account needed:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/r-clodia/clodia-app/main/packaging/macos/install.sh | bash -s -- --backend-ssh-host terra
+```
+
+Requirements, options and updates (`clodia-app update`): [docs/install-macos.md](docs/install-macos.md).
+
 ## Layout
 
 | Directory | Component | Imported from |
@@ -23,6 +33,8 @@ Docker stack described in
 | `web/` | web UI | [clodia-web](https://github.com/r-clodia/clodia-web) (tags `web-*`) |
 | `docs/` | ADRs and documentation | |
 | `scripts/` | repository tooling: board helper, suite runner, version guard | |
+| `app/` | the desktop app: Tauri window and front door | |
+| `packaging/` | build-and-install scripts | |
 
 The app has one version, in [`VERSION`](VERSION). The changes are listed in [CHANGELOG.md](CHANGELOG.md).
 

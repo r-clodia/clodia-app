@@ -140,6 +140,52 @@ jobs:
         working-directory: app
         run: npm ci && npx tauri build --no-bundle
 
+  install-scripts:
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: brew install shellcheck && shellcheck -x packaging/macos/install.sh packaging/macos/clodia-app packaging/macos/test_install.sh
+      - name: installer tests
+        run: bash packaging/macos/test_install.sh
+
+  install-macos:
+    needs: versions
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ needs.versions.outputs.node }}
+      # End to end, as a person would run it (clodia-platform#756). Same-machine
+      # mode needs an orchestrator port other than the front door's 7842 (#755).
+      - name: install from this commit
+        run: bash packaging/macos/install.sh --repo "$GITHUB_WORKSPACE" --ref "$GITHUB_SHA" --orchestrator-port 7852
+      - name: installed version
+        run: ~/.local/bin/clodia-app version
+      - name: the front door answers (no backend, so 502 JSON)
+        run: |
+          open -g /Applications/Clodia.app
+          for _ in $(seq 1 30); do curl -s 127.0.0.1:7842/health >/tmp/h && break; sleep 1; done
+          cat /tmp/h
+          grep -q backend_unreachable /tmp/h
+      - name: update keeps app.toml and the data dir byte-identical
+        run: |
+          d="$HOME/Library/Application Support/Clodia"
+          before=$(find "$d" -type f ! -path '*/logs/*' -exec shasum {} + | sort)
+          CLODIA_APP_REPO="$GITHUB_WORKSPACE" ~/.local/bin/clodia-app update --ref "$GITHUB_SHA"
+          after=$(find "$d" -type f ! -path '*/logs/*' -exec shasum {} + | sort)
+          [ "$before" = "$after" ]
+      - name: uninstall keeps the data dir
+        run: |
+          ~/.local/bin/clodia-app uninstall
+          test ! -d /Applications/Clodia.app
+          test -f "$HOME/Library/Application Support/Clodia/app.toml"
+
   brand-assets:
     needs: versions
     runs-on: ubuntu-24.04
