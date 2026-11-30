@@ -5,3 +5,5 @@
 8eb46812f38d6aa1938e28168633a9c03ba3a4fb:server/api/anthropic_oauth.py:generic-api-key:35
 # Stesso identificatore, vecchio path storico pre-split del repo.
 99b40438b9ae9184e7f04be453acab2586dcf860:tools/system/agent-server/server/api/anthropic_oauth.py:generic-api-key:30
+# versions.toml: SHA-256 of the RAG tokenizer file, not a secret (#773)
+28ced02cec6e35ba034bc1c50f61a89cc31da7ba:versions.toml:generic-api-key:23
