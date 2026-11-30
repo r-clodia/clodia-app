@@ -105,7 +105,9 @@ KNOWN_FALLBACK: tuple[str, ...] = (
 #: non si perde: la tiene `test_native_tools`, che interroga la CLI e va rosso
 #: nelle due direzioni (un nome in quarantena che diventa reale, e un nome che
 #: spediamo e non corrisponde più a niente).
-NOT_A_TOOL_HERE: tuple[str, ...] = ("Mcp",)
+# The SDK-bundled CLI also reports REPL as unknown. The CLI probe will fail
+# when a future SDK makes it available again.
+NOT_A_TOOL_HERE: tuple[str, ...] = ("Mcp", "REPL")
 
 #: Il testo con cui la CLI segnala un nome della lista che non è un tool. Sta
 #: qui perché è ciò che il test cerca: se la CLI cambiasse frase, il controllo

@@ -27,7 +27,8 @@ agents-notebook A8: i tool del runtime stanno fuori dal modello dei verbi, e per
 from __future__ import annotations
 
 import os
-import shutil
+from importlib.util import find_spec
+from pathlib import Path
 import subprocess
 import tempfile
 import unittest
@@ -133,14 +134,10 @@ class NamesThatAreNotToolsHereTests(unittest.TestCase):
             with self.subTest(nome=finto):
                 self.assertNotIn(finto, negati)
 
-    def test_the_two_names_the_issue_called_fake_are_real_and_stay_denied(self):
-        """La issue ne elencava tre. Rimisurato il 6 set 2026 su CLI 2.1.197:
-        `Projects` e `REPL` sono strumenti veri — un nome creduto finto che nega
-        qualcosa è il peggiore dei due errori, e togliere anche quelli avrebbe
-        concesso due tool a ogni seed che non li dichiara."""
+    def test_projects_stays_denied_and_repl_is_quarantined(self):
         negati = nt.disallowed_for([])
         self.assertIn("Projects", negati)
-        self.assertIn("REPL", negati)
+        self.assertNotIn("REPL", negati)
 
     def test_the_quarantine_holds_only_names_the_cli_declares(self):
         """Un nome sparito dal `.d.ts` va togliuto anche da qui: la quarantena
@@ -152,7 +149,18 @@ class NamesThatAreNotToolsHereTests(unittest.TestCase):
                 self.assertIn(finto, noti)
 
 
-@unittest.skipUnless(shutil.which("claude"), "CLI claude assente")
+def bundled_claude():
+    spec = find_spec("claude_agent_sdk")
+    if spec is None or spec.origin is None:
+        return None
+    bundled = Path(spec.origin).parent / "_bundled"
+    return next((p for name in ("claude", "claude.exe") if (p := bundled / name).is_file()), None)
+
+
+BUNDLED_CLAUDE = bundled_claude()
+
+
+@unittest.skipUnless(BUNDLED_CLAUDE, "Bundled Claude CLI is unavailable")
 class TheCliIsAskedWhichNamesAreRealTests(unittest.TestCase):
     """Le due direzioni in cui questo può rompersi, chieste alla CLI.
 
@@ -165,7 +173,7 @@ class TheCliIsAskedWhichNamesAreRealTests(unittest.TestCase):
     def _complaints(self, nomi) -> list[str]:
         with tempfile.TemporaryDirectory() as casa:
             esito = subprocess.run(
-                [shutil.which("claude"), "-p", "hi", "--max-turns", "1",
+                [str(BUNDLED_CLAUDE), "-p", "hi", "--max-turns", "1",
                  "--disallowed-tools", ",".join(nomi)],
                 # env NUDO: niente credenziali provider → nessun turno reale.
                 env={"PATH": os.environ.get("PATH", ""), "HOME": casa},
@@ -188,13 +196,7 @@ class TheCliIsAskedWhichNamesAreRealTests(unittest.TestCase):
     def test_the_list_we_ship_contains_no_name_the_cli_ignores(self):
         """La direzione opposta, che è quella che il punto 4 chiedeva: la lista
         spedita non deve contenere nomi che non corrispondono a niente."""
-        complaints = self._complaints(nt.disallowed_for([]))
-        version = subprocess.check_output([shutil.which("claude"), "--version"], text=True)
-        if version.split()[0] == "2.1.332":
-            # This bundled CLI does not register REPL in the offline harness.
-            # Keep it denied because it can be available on other runtimes.
-            complaints = [line for line in complaints if 'deny rule "REPL"' not in line]
-        self.assertEqual(complaints, [])
+        self.assertEqual(self._complaints(nt.disallowed_for([])), [])
 
 
 class NameOrFamilyIsAConventionTests(unittest.TestCase):

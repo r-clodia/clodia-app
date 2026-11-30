@@ -3,6 +3,11 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.3.1 · 2026-11-30
+
+- Verify native tool names against the Claude CLI bundled with the locked SDK
+  and quarantine REPL while that CLI reports it as unavailable (clodia-platform#773).
+
 ## 0.3.0 · 2026-11-30
 
 - Lock backend dependencies with uv, pin the Claude SDK and build toolchains,
