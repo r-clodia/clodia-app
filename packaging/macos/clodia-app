@@ -73,7 +73,7 @@ cmd_version() {
     echo "Clodia is not installed"
   fi
   if [ -d "$SRC/.git" ]; then
-    echo "source: $(git -C "$SRC" describe --tags --always 2>/dev/null) in $SRC"
+    echo "source: $(git -C "$SRC" describe --tags --match 'v[0-9]*' --always 2>/dev/null) in $SRC"
   fi
 }
 
