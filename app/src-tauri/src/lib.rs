@@ -10,6 +10,7 @@ pub mod download;
 pub mod frontdoor;
 pub mod logging;
 pub mod tunnel;
+pub mod update;
 
 use config::AppConfig;
 use frontdoor::{assets::Embedded, FrontDoor};
@@ -127,6 +128,25 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             let handle = app.handle().clone();
+            // The standard menu (Edit keeps copy and paste working in the web
+            // view) plus "Check for Updates…" in the app menu (#756).
+            let menu = tauri::menu::Menu::default(app.handle())?;
+            let check = tauri::menu::MenuItemBuilder::with_id("check-updates", "Check for Updates…").build(app)?;
+            if let Some(tauri::menu::MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
+                first.insert(&check, 1)?;
+            }
+            app.set_menu(menu)?;
+            app.on_menu_event(|app, event| {
+                if event.id() == "check-updates" {
+                    let text = match update::start() {
+                        Ok(_) => "Clodia is updating: it will close and reopen when the new version is installed.".to_string(),
+                        Err(e) => e,
+                    };
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.eval(update::alert_js(&text));
+                    }
+                }
+            });
             let (url, origin) = match &start {
                 Start::FrontDoor { port, secret } => {
                     let origin = format!("http://127.0.0.1:{port}");

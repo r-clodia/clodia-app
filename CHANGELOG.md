@@ -3,6 +3,17 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.5.0 · 2026-11-30
+
+- **Build and install on macOS** (clodia-platform#756):
+  - `packaging/macos/install.sh` checks the toolchain first, builds a release or a given ref,
+    and installs `Clodia.app` atomically (ad-hoc signed, no Gatekeeper prompt);
+  - it seeds `app.toml` once and installs the `clodia-app` command (`update`, `version`,
+    `uninstall`);
+  - "Check for Updates…" in the app menu runs the update;
+  - the bundle identifier is now `io.github.r-clodia.clodia`;
+  - CI runs the installer tests, shellcheck, and an end-to-end install on macOS.
+
 ## 0.4.0 · 2026-11-30
 
 - **Desktop app, phase 0** (clodia-platform#755): `app/`, a Tauri v2 app that opens clodia-web
