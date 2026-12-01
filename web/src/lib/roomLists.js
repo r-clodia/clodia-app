@@ -6,16 +6,18 @@
  */
 
 /** @typedef {'egress' | 'ingress'} Dir */
-/** @typedef {{ title: string, hint?: string, dirs: Dir[], schemes: string[], scheme: string, placeholder: string }} ListDef */
+/** @typedef {{ title: string, hint?: string, dirs: Dir[], schemes: string[], scheme: string, placeholder: string, all?: { label: string, uri: string } }} ListDef */
 
 /** @type {Record<string, ListDef[]>} */
 export const ROOM_LISTS = {
 	web: [
+		// Only the sources (owner, 1 Dec 2026, clodia-platform#782): the web MCP
+		// reads, so there are no sites to authorise for writing.
 		{ title: 'Fonti', dirs: ['ingress'], schemes: ['https', 'http'], scheme: '',
 			hint: 'Siti letti senza conferma. https:* = tutto il web, solo in lettura.',
-			placeholder: 'https://sito.it/ oppure https:*' },
-		{ title: 'Destinazioni', dirs: ['egress'], schemes: ['https', 'http'], scheme: '',
-			hint: 'Siti a cui si può scrivere.', placeholder: 'https://api.sito.it/' }
+			placeholder: 'https://sito.it/ oppure https:*',
+			// One click for the whole web (owner, 1 Dec 2026, #782).
+			all: { label: 'Autorizza tutti', uri: 'https:*' } }
 	],
 	email: [
 		{ title: 'Mittenti', dirs: ['ingress'], schemes: ['mailfrom'], scheme: 'mailfrom',

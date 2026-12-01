@@ -2,7 +2,7 @@
 	/**
 	 * What a connection chip of the composer opens (owner, 30 Nov 2026,
 	 * clodia-platform#779), by the chip's `popup`:
-	 * - `web`: the room's Fonti (ingress) and Destinazioni (egress);
+	 * - `web`: the room's Fonti (ingress) — no write list since #782;
 	 * - `drive`: the Drive folders linked to the room;
 	 * - `resources`: an MCP whose verbs act on resources: its resource rows,
 	 *   plus «Metodi» for the verbs that act on none;
@@ -90,7 +90,7 @@
 	{#if chip.popup === 'web'}
 		{#each ROOM_LISTS.web as l (l.title)}
 			<RoomList title={l.title} hint={l.hint} entries={listEntries(scope, l)} labels={scope?.labels}
-				scheme={l.scheme} placeholder={l.placeholder} {canEdit} {busy}
+				scheme={l.scheme} placeholder={l.placeholder} all={l.all} {canEdit} {busy}
 				on:add={(e) => void listAct(l.dirs, 'allow', e.detail)}
 				on:remove={(e) => void listAct(l.dirs, 'revoke', e.detail)} />
 		{/each}
