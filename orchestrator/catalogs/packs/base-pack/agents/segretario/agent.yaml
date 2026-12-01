@@ -4,8 +4,8 @@
 # quando si tratta di salvare/aggiornare lo stato del topic. Niente git, niente
 # email/web/fs generale: solo i verbi di scrittura-stato del topic di cui è
 # partecipante, più la sola proposta read-only della squadra quando sostituisce
-# Clodia nel bootstrap. Modello piccolo ed economico (24B EU-sovrano su Scaleway): il
-# task è regolare, non richiede ragionamento pesante.
+# Clodia nel bootstrap. Modello piccolo ed economico (Haiku): il task è regolare,
+# non richiede ragionamento pesante.
 name: segretario
 parents: [archseed]
 display_name: Segretario
@@ -27,16 +27,17 @@ staff: true
 # badge va scritto «acting manager» quando capita.
 deputy: true
 constitution: platform-core
-agent_sdk: opencode
+agent_sdk: claude
 routing_mode: state_writer_only
 all_tier: true
-# Modello piccolo ottimizzato per task AGENTICI: gemma-4-26b-a4b-it su Scaleway
-# (EU-hosted, SEAL-2). Scelto perché il segretario DEVE invocare i verbi
-# (topic.save_summary, topic.todo_*) da solo: verificato che con tool_choice=auto
-# chiama i tool, mentre mistral-small-24b in auto tendeva a rispondere in prosa
-# (chiacchierava invece di salvare lo stato). Costo basso, tool-use affidabile.
-model: gemma-4-26b-a4b-it
-providers: [scaleway]
+# Haiku su Claude Team e su AWS Bedrock EU (owner, 1 Dec 2026,
+# clodia-platform#781). Fino a 0.7.1 girava su opencode con gemma-4-26b-a4b-it
+# su Scaleway; opencode non funziona bene ed è in quarantena
+# (`providers.QUARANTINED_SDKS`). Il segretario DEVE invocare i verbi
+# (topic.save_summary, topic.todo_*) da solo: Haiku lo fa in modo affidabile.
+# Su Bedrock l'id diventa l'inference-profile EU (`bedrock_model_id`).
+model: claude-haiku-4-5
+providers: [claude-team, aws-region-eu]
 provider_models: {}
 avatar_color: "#64748b"
 sandbox:

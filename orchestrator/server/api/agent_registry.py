@@ -44,7 +44,8 @@ from .. import scoped_overrides
 from .providers import (connected_provider_ids, candidate_providers, effective_provider,
                         effective_provider_for_tier,
                         provider_seal, provider_override, set_provider_override,
-                        provider_paused, provider_supports_model)
+                        provider_paused, provider_quarantined,
+                        provider_supports_model)
 from .provider_store import ProviderStoreError
 from . import admin, contacts, gateway_pdp, imagegen_client
 from .agents import _principal_from_request
@@ -174,6 +175,7 @@ def _provider_fields(spec: AgentSpec, connected: set[str]) -> dict:
         "seal": provider_seal(c),
         "connected": c in connected,
         "paused": provider_paused(c),
+        "quarantined": provider_quarantined(c),
         "default": bool(cands) and c == cands[0],  # il primo in lista è il default (*)
         "selected": c == ov,                        # override manuale attivo
         # Preferito fuori da una stanza. NON «quello in uso ora»: dentro un

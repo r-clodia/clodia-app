@@ -4355,8 +4355,11 @@ def _motivo_decadenza(pid: str, tier_real: str, spec) -> str:
     racconterebbe una decisione che nessuno ha preso.
     """
     from .providers import (provider_effective_model, provider_meets_tier,
-                            provider_supports_model, provider_paused)
+                            provider_supports_model, provider_paused,
+                            provider_quarantined)
     try:
+        if provider_quarantined(pid):
+            return "runtime in quarantena"
         if provider_paused(pid):
             return "in pausa"
         if not provider_meets_tier(pid, tier_real):

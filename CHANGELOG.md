@@ -3,6 +3,15 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.0 · 2026-12-01
+
+- **opencode is quarantined** (clodia-platform#781):
+  - `providers.QUARANTINED_SDKS = {"opencode"}`;
+  - the providers it runs (scaleway, generic-openai) are left out of every selection as if paused: preferred, per tier, manual override, and the re-check of a live session;
+  - resuming them does not lift the quarantine;
+  - the agent card's options carry `quarantined`.
+- **The Segretario runs Haiku on Claude Team and AWS Bedrock EU** (base-pack 7.55.0). It used to run gemma on Scaleway through opencode.
+
 ## 0.7.1 · 2026-12-01
 
 - **The sidebar's «Dati» section is gone** (clodia-platform#780). Its functions now live elsewhere:
