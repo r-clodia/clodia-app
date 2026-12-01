@@ -3,6 +3,11 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.1 · 2026-12-01
+
+- **Web MCP: only the sources** (clodia-platform#782): the room's web lists keep «Fonti» and drop «Destinazioni». The web MCP reads, so there are no sites to authorise for writing. This applies to the composer chip popup and the Strumenti card; room entries already stored are left untouched.
+- **«Autorizza tutti»** on the web sources: one click adds `https:*` (the whole web, read-only). The button hides once `https:*` is in the list. Only the owner or an admin sees it.
+
 ## 0.8.0 · 2026-12-01
 
 - **opencode is quarantined** (clodia-platform#781):

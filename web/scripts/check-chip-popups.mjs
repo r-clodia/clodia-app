@@ -33,7 +33,12 @@ if (chips.map((c) => `${c.id}:${c.popup}`).join() !== 'calc:methods,github:resou
 const web = ROOM_LISTS.web;
 const scope = { ingress: ['https://a.it/', 'mailfrom:x@y.it'], egress: ['https://b.it/', 'mailto:z@y.it'] };
 if (listEntries(scope, web[0]).join() !== 'https://a.it/') fail('web sources are the https ingress entries');
-if (listEntries(scope, web[1]).join() !== 'https://b.it/') fail('web destinations are the https egress entries');
+// #782: the web has only its sources, no sites to authorise for writing.
+if (web.length !== 1 || web.some((l) => l.dirs.includes('egress'))) fail('the web lists only its sources (no Destinazioni)');
+if (web[0].all?.uri !== 'https:*' || web[0].all?.label !== 'Autorizza tutti') fail('«Autorizza tutti» on the web sources adds https:*');
+const rl = readFileSync('src/lib/components/RoomList.svelte', 'utf8');
+if (!/\{#if canEdit && all && !entries\.includes\(all\.uri\)\}/.test(rl) || !/dispatch\('add', all\.uri\)/.test(rl))
+	fail('RoomList: the shortcut adds its entry, for an editor, until it is there');
 const id = '1AbCdEfGhIjKlMnOp';
 for (const raw of [`https://drive.google.com/drive/folders/${id}?usp=x`, `gdrive:folder/${id}`, ` ${id} `])
 	if (driveFolderId(raw) !== id) fail('a Drive folder from ' + raw);

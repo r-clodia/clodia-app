@@ -20,6 +20,9 @@
 	export let placeholder = '';
 	export let canEdit = false;
 	export let busy = false;
+	/** A shortcut that adds one entry covering everything (`https:*` for the
+	 *  web's sources, #782); hidden once that entry is in the list. */
+	export let all: { label: string; uri: string } | undefined = undefined;
 
 	const dispatch = createEventDispatcher<{ add: string; remove: string }>();
 
@@ -54,6 +57,10 @@
 			{/each}
 		</ul>
 	{/if}
+	{#if canEdit && all && !entries.includes(all.uri)}
+		<button type="button" class="all" disabled={busy} title="Aggiunge {all.uri}"
+			on:click={() => all && dispatch('add', all.uri)}>{all.label}</button>
+	{/if}
 	{#if canEdit}
 		<form on:submit|preventDefault={add}>
 			<input type="text" bind:value {placeholder} disabled={busy} aria-label="Aggiungi a {title}" />
@@ -76,6 +83,10 @@
 	form button { font: inherit; font-size: 11px; padding: 0 8px; cursor: pointer;
 		border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; }
 	form button:disabled { opacity: .5; cursor: default; }
+	.all { align-self: flex-start; font: inherit; font-size: 11px; padding: 1px 8px; cursor: pointer;
+		border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; }
+	.all:hover:not(:disabled) { border-color: var(--accent); }
+	.all:disabled { opacity: .5; cursor: default; }
 	.x { background: transparent; border: none; color: var(--fg-muted); cursor: pointer;
 		font-size: 11px; padding: 0 2px; flex-shrink: 0; }
 	.x:hover:not(:disabled) { color: #dc2626; }
