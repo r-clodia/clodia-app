@@ -10,6 +10,9 @@ one.
 > quietly fills its own gaps is worse than one that admits them.
 
 
+## [7.55.0] — 2026-12-01
+- **Segretario runs Haiku on Claude Team and AWS Bedrock EU** (clodia-platform#781). Changes: `agent_sdk: claude`, `model: claude-haiku-4-5`, `providers: [claude-team, aws-region-eu]`. On Bedrock the model resolves to the EU inference profile. Until now it ran gemma-4-26b-a4b-it on Scaleway through opencode, which does not work well; that runtime is now quarantined in agent-server.
+
 ## [7.54.0] — 2026-11-19
 - **sysadmin never reads scope contents, and the widget is its DM** (clodia-platform#701, #703, #704): the prompt's hard boundaries open with the no-contents rule (messages, files, summaries, rows, documents — configuration is governed, content is not); `runtime.inspect_topic` is described as metadata only (participants, tier, state, counts, last activity, toolbox, imports; agent-server ≥ 6.362.0, gateway ≥ 2.181.0); logs are read through `logs.tail`, never by opening the datadir's activity, transcript or log files from the shell.
 - New prompt sections: **the widget** (the person's DM with sysadmin, the page reference with names and metadata only; role tools hold only when the turn's signed principal is an admin, enforced by the gateway; room tools act on the room named from the page reference, behind an admin's card; participants are never changed by sysadmin — adding someone, itself included, opens the room's contents) and **role tools** that work everywhere without entering a room's toolbox — GitHub on `r-clodia/*` (no git verbs, nothing irreversible), diagnostics (`runtime.health`, `runtime.*`, `logs.tail`), governance (`packs.*`, `agents.*`, `jobs.*`, datastore/collection containers). The «canale helpdesk» line is gone.

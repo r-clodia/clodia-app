@@ -179,7 +179,8 @@ def _save_paused(paused: set[str]) -> None:
 
 
 def provider_paused(pid: str | None) -> bool:
-    return _normalize(pid) in _load_paused()
+    """Excluded from the selection: paused, or its runtime is quarantined."""
+    return _normalize(pid) in _load_paused() or provider_quarantined(pid)
 
 
 def list_paused_providers() -> list[str]:
@@ -204,6 +205,24 @@ def resume_provider(pid: str) -> dict:
     _save_paused(paused)
     LOG.info("Provider '%s' RESUMED (was_paused=%s)", p, was)
     return {"paused": False, "was_paused": was}
+
+
+# ── Runtime quarantine (owner, 1 Dec 2026, clodia-platform#781) ──────────────
+# A RUNTIME, not a provider: opencode does not work well enough, so every
+# provider it runs (`sdk: opencode`: scaleway, generic-openai) is left out of
+# the selection, as if paused, until the runtime leaves this set. It is code,
+# not operational state: resuming such a provider does not lift it. Agents
+# that declared only those providers show as disabled, with the reason.
+QUARANTINED_SDKS: frozenset[str] = frozenset({"opencode"})
+
+
+def provider_quarantined(pid: str | None) -> bool:
+    return provider_sdk(pid) in QUARANTINED_SDKS
+
+
+def _unusable() -> set[str]:
+    """Paused by an admin, or run by a quarantined runtime."""
+    return _load_paused() | {p for p, d in _CATALOG.items() if d.get("sdk") in QUARANTINED_SDKS}
 
 
 # ── Override provider per-agent (selezione manuale dal profilo agent) ─────────
@@ -533,7 +552,7 @@ def effective_provider(providers: list[str] | None, provider: str | None,
     provider diversi in contemporanea (es. Clodia su claude-pro-max, Saiul su
     aws-region-eu) senza che un provider a SEAL più alto dirotti tutti su di sé."""
     cands = candidate_providers(providers, provider, agent_sdk, model, provider_models)
-    paused = _load_paused()
+    paused = _unusable()
     ov = _normalize(override)
     if ov and ov in cands and ov in connected and ov not in paused:
         return ov  # selezione manuale, onorata perché usabile
@@ -574,7 +593,7 @@ def provider_usable_for_tier(pid: str | None, tier: str | None,
         return False
     try:
         return (pid in connected_provider_ids()
-                and pid not in _load_paused()
+                and pid not in _unusable()
                 and provider_meets_tier(pid, tier)
                 and provider_supports_model(
                     pid, provider_effective_model(pid, model, provider_models)))
@@ -592,7 +611,7 @@ def effective_provider_for_tier(providers: list[str] | None, provider: str | Non
     con SEAL >= tier. Nessun fallback silenzioso a provider sotto-tier.
     """
     cands = candidate_providers(providers, provider, agent_sdk, model, provider_models)
-    paused = _load_paused()
+    paused = _unusable()
     eligible = [
         p for p in cands
         if p in connected and p not in paused and provider_meets_tier(p, tier)
