@@ -13,6 +13,7 @@
 	import { onEventStream, startEventStream } from '$lib/stores/events-stream';
 	import { renderMarkdown } from '$lib/markdown';
 	import { fontiDaProporre } from '$lib/fonti.js';
+	import ProvenanceDialog from '$lib/components/ProvenanceDialog.svelte';
 	import AgentAvatar from '$lib/components/AgentAvatar.svelte';
 	import ArtifactCanvas from '$lib/components/ArtifactCanvas.svelte';
 	import TopicTriggersPanel from '$lib/components/TopicTriggersPanel.svelte';
@@ -61,6 +62,7 @@
 		setTopicLogo,
 		clearTopicLogo,
 		editTopicEgressScope,
+		getTopicEgressScope,
 		setTopicOrchestrator,
 		API_BASE_URL,
 		setTopicStatus,
@@ -2081,11 +2083,64 @@
 		showNewMessages = false;
 	}
 
-	async function send() {
+	// ── Provenienza dei link (owner, 1 Dec 2026, clodia-platform#785) ─────
+	// «quando inserisco un link in chat mi si dovrebbe chiedere se quel link è
+	// una fonte che conosco, come avviene per tutti gli allegati, e se autorizzo
+	// allora entra in whitelist del canale». Asked at send, for the web links
+	// the room's Fonti do not cover yet (`fontiDaProporre`, the same rule as the
+	// «＋ Fonte» buttons of #663), to who may edit the lists. A site called
+	// external is not asked again in this room until the page reloads.
+	let linkPending: { body: string; siti: { sito: string; host: string }[] } | null = null;
+	let linkBusy = false;
+	let linkEsterni = new Set<string>();
+	$: (tier, name), (linkEsterni = new Set());
+
+	async function fontiPerInvio(): Promise<string[] | null> {
+		if (fontiStanza !== null) return fontiStanza;
+		try {
+			fontiStanza = (await getTopicEgressScope(tier, name)).ingress ?? [];
+		} catch {
+			return null; // the lists cannot be read: nothing to ask
+		}
+		return fontiStanza;
+	}
+
+	async function resolveLinks(choice: 'trusted' | 'untrusted' | null) {
+		const p = linkPending;
+		if (!p || linkBusy) return;
+		if (choice === null) { linkPending = null; return; } // the draft stays as written
+		if (choice === 'untrusted') {
+			for (const f of p.siti) linkEsterni.add(f.sito);
+		} else {
+			linkBusy = true;
+			try {
+				for (const f of p.siti) await editTopicEgressScope(tier, name, 'ingress', 'allow', f.sito);
+				fontiStanza = [...(fontiStanza ?? []), ...p.siti.map((f) => f.sito)];
+				toastSuccess(p.siti.length === 1 ? `${p.siti[0].host} aggiunto alle Fonti del canale`
+					: `${p.siti.length} siti aggiunti alle Fonti del canale`);
+				void toolsPanel?.reload();
+			} catch (e) {
+				toastError('Fonte non aggiunta', e instanceof ApiError || e instanceof Error ? e.message : String(e));
+				return; // nothing sent: the dialog stays open to choose again
+			} finally {
+				linkBusy = false;
+			}
+		}
+		linkPending = null;
+		await send(true);
+	}
+
+	async function send(linksChecked = false) {
 		const cmd = comandoDi(draft);
 		if (cmd) { apriComando(cmd); return; }
 		const body = expandChannelAliases(draft, $channelAliases).trim();
 		if (!body || sending) return;
+		if (!linksChecked && (isOwner || $isAdmin)) {
+			const fonti = await fontiPerInvio();
+			const siti = fonti === null ? [] :
+				fontiDaProporre(body, fonti, ownHost).filter((f) => !linkEsterni.has(f.sito));
+			if (siti.length) { linkPending = { body, siti }; return; }
+		}
 		sending = true;
 		stopping = false;
 		// Se sto rispondendo a un messaggio, antepongo la citazione (riga `> …`)
@@ -3111,7 +3166,7 @@
 				     ragionamento di ogni agente attivo (#403): fermare «le risposte
 				     in corso» non diceva quale turno morisse, e con più agenti al
 				     lavoro distruggeva quelli che nessuno aveva chiesto di fermare. -->
-				<button type="button" on:click={send} disabled={!draft.trim() || sending}>
+				<button type="button" on:click={() => send()} disabled={!draft.trim() || sending}>
 					{sending ? 'Invio…' : 'Invia'}
 				</button>
 			</div>
@@ -3368,37 +3423,26 @@
 	</div>
 </Modal>
 
-{#if pending.length}
-	<!-- Provenienza all'upload (#104 §3). Due scelte simmetriche e nessun
-	     "consenti/nega": è una classificazione. `untrusted` è la scelta a costo
-	     basso — il file si legge comunque, contamina il canale, e l'uscita
-	     successiva chiede conferma. -->
-	<div class="prov-backdrop" role="button" tabindex="0"
-		on:click={() => resolveProvenance(null)}
-		on:keydown={(e) => e.key === 'Escape' && resolveProvenance(null)}>
-		<div class="prov-modal" role="dialog" aria-modal="true" aria-label="Provenienza del file"
-			tabindex="-1" on:click|stopPropagation on:keydown|stopPropagation>
-			<h2>Da dove viene {pending.length === 1 ? 'questo file' : `questi ${pending.length} file`}?</h2>
-			<p class="prov-files">{pending.map((f) => f.name).join(' · ')}</p>
-			<p class="prov-why">
-				Serve a sapere se il contenuto è di terzi. Il file si legge in ogni caso:
-				se la fonte non è verificata il canale risulta <em>contaminato</em>, e la
-				prima uscita successiva (email, messaggio, push) chiederà una conferma.
-			</p>
-			<div class="prov-actions">
-				<button type="button" class="prov-untrusted" on:click={() => resolveProvenance('untrusted')}>
-					Fonte esterna o non verificata
-					<small>Ricevuto da terzi, scaricato, non so cosa contiene</small>
-				</button>
-				<button type="button" class="prov-trusted" on:click={() => resolveProvenance('trusted')}>
-					Fonte che conosco
-					<small>L'ho scritto io o viene da una fonte di cui rispondo</small>
-				</button>
-			</div>
-			<button type="button" class="prov-cancel" on:click={() => resolveProvenance(null)}>Annulla</button>
-		</div>
-	</div>
-{/if}
+<!-- Provenienza all'upload (#104 §3). `untrusted` è la scelta a costo basso:
+     il file si legge comunque, contamina il canale, e l'uscita successiva chiede
+     conferma. -->
+<ProvenanceDialog open={pending.length > 0}
+	title="Da dove viene {pending.length === 1 ? 'questo file' : `questi ${pending.length} file`}?"
+	items={pending.map((f) => f.name)}
+	why="Serve a sapere se il contenuto è di terzi. Il file si legge in ogni caso: se la fonte non è verificata il canale risulta contaminato, e la prima uscita successiva (email, messaggio, push) chiederà una conferma."
+	untrusted={{ label: 'Fonte esterna o non verificata', hint: 'Ricevuto da terzi, scaricato, non so cosa contiene' }}
+	trusted={{ label: 'Fonte che conosco', hint: "L'ho scritto io o viene da una fonte di cui rispondo" }}
+	on:choose={(e) => resolveProvenance(e.detail)} />
+
+<!-- Provenienza dei link di un messaggio (#785): «Fonte che conosco» mette il
+     sito fra le Fonti del canale, poi il messaggio parte. -->
+<ProvenanceDialog open={linkPending !== null} busy={linkBusy}
+	title="Da dove {(linkPending?.siti.length ?? 0) === 1 ? 'viene questo link' : 'vengono questi link'}?"
+	items={linkPending?.siti.map((f) => f.host) ?? []}
+	why="Se è una fonte che conosci, il sito entra nelle Fonti del canale: gli agenti lo leggono senza chiedere conferma. Altrimenti il link resta nel messaggio come fonte esterna: leggerlo contamina il canale e la prima uscita successiva chiederà una conferma."
+	untrusted={{ label: 'Fonte esterna o non verificata', hint: 'Il messaggio parte, il sito non entra nelle Fonti' }}
+	trusted={{ label: 'Fonte che conosco', hint: 'Il sito entra nelle Fonti del canale, poi il messaggio parte' }}
+	on:choose={(e) => resolveLinks(e.detail)} />
 
 {#if composerExpanded}
 	<div class="composer-modal-backdrop" role="button" tabindex="0"
@@ -4041,20 +4085,6 @@
 	.files-hint { font-size: 11px; color: var(--fg-muted); margin: 8px 0 0; line-height: 1.4; }
 	.prov-tag { font-size: 10px; margin-left: 4px; color: #d97706; cursor: help; }
 	.prov-tag.unknown { color: var(--fg-muted); }
-	.prov-backdrop { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.55); }
-	.prov-modal { width: min(520px, 100%); background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 18px; box-shadow: 0 18px 55px rgba(0,0,0,.45); }
-	.prov-modal h2 { margin: 0 0 6px; font-size: 15px; }
-	.prov-files { margin: 0 0 10px; font-size: 12px; color: var(--fg-muted); word-break: break-all; }
-	.prov-why { margin: 0 0 14px; font-size: 12px; line-height: 1.5; color: var(--fg-muted); }
-	.prov-actions { display: flex; flex-direction: column; gap: 8px; }
-	/* Le due scelte hanno lo STESSO peso tipografico: enfatizzarne una la
-	   trasformerebbe nel default da cliccare senza leggere, che è il modo di
-	   rendere la classificazione inutile. */
-	.prov-actions button { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; font: inherit; font-size: 13px; color: var(--fg); background: transparent; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-	.prov-actions button:hover { border-color: var(--accent); }
-	.prov-actions small { font-size: 11px; color: var(--fg-muted); }
-	.prov-cancel { margin: 12px 0 0; padding: 0; font: inherit; font-size: 12px; color: var(--fg-muted); background: none; border: none; cursor: pointer; }
-	.prov-cancel:hover { color: var(--fg); }
 	.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 	.artifact-open { margin-left: 4px; background: transparent; border: none; color: var(--fg-muted); cursor: pointer; font-size: 13px; padding: 0 3px; border-radius: 5px; }
 	.artifact-open:hover { color: var(--accent); background: rgba(255,107,61,.12); }

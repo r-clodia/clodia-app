@@ -3,6 +3,14 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.2 · 2026-12-01
+
+- **A link in a message asks «Da dove viene?» like attachments** (clodia-platform#785). At send, the owner or an admin is asked about the web links the channel's Fonti don't cover:
+  - «Fonte che conosco»: the site goes into the channel's Fonti, then the message is sent;
+  - «Fonte esterna»: the message is sent and that site is not asked about again in the room;
+  - Annulla: the draft stays.
+- The dialog is now one component, `ProvenanceDialog`, for files and links.
+
 ## 0.8.1 · 2026-12-01
 
 - **Web MCP: only the sources** (clodia-platform#782): the room's web lists keep «Fonti» and drop «Destinazioni». The web MCP reads, so there are no sites to authorise for writing. This applies to the composer chip popup and the Strumenti card; room entries already stored are left untouched.
