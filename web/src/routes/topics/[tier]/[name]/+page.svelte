@@ -1800,10 +1800,12 @@
 		else chipAperto = c;
 	}
 	const CHIP_TITLE: Record<string, (c: Chip) => string> = {
-		web: () => 'Web: fonti e destinazioni',
+		web: () => 'Web: fonti',
 		drive: () => 'Cartelle Drive collegate',
 		resources: (c) => `${c.label}: risorse`,
-		methods: (c) => `${c.label}: metodi`
+		methods: (c) => `${c.label}: metodi`,
+		collection: (c) => `📚 ${c.label}: analytics`,
+		index: (c) => `📚 Indice del topic ${c.label}`
 	};
 
 	// --- @mention autocomplete -----------------------------------------------

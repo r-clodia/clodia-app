@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { chipPopup, connectedChips } from '../src/lib/connectedChips.js';
 import { ROOM_LISTS, listEntries, driveFolderId } from '../src/lib/roomLists.js';
+import { collectionStats } from '../src/lib/collectionStats.js';
 
 const fail = (m) => { console.error('check-chip-popups: ' + m); process.exit(1); };
 
@@ -27,9 +28,30 @@ for (const [args, want] of cases) {
 const chips = connectedChips({ mcp: { github: {}, calc: {} },
 	mcp_catalogue: { github: { label: 'GitHub', transitive: true }, calc: { label: 'Calc', transitive: false } } },
 	[{ kind: 'rag', name: 'eu' }]);
-if (chips.map((c) => `${c.id}:${c.popup}`).join() !== 'calc:methods,github:resources,eu:connect')
+if (chips.map((c) => `${c.id}:${c.popup}`).join() !== 'calc:methods,github:resources,eu:collection')
 	fail('the chips carry their popup: ' + JSON.stringify(chips));
 
+// #786: a RAG collection opens its analytics; the room's own index its status;
+// a datastore still opens «Connetti».
+const data = connectedChips(null, [{ kind: 'rag', name: 'eu' }, { kind: 'rag', name: 'topic-abc' },
+	{ kind: 'datastore', name: 'p/clienti' }], [], 'topic-abc', 'stanza');
+if (data.map((c) => `${c.id}:${c.popup}`).join() !== 'p/clienti:connect,eu:collection,topic-abc:index')
+	fail('data chips: collection → analytics, own index → index, datastore → connect: ' + JSON.stringify(data.map((c) => [c.id, c.popup])));
+const st = collectionStats([
+	{ name: 'a.pdf', version: '1', status: 'ready', chunks: 10, ingested_at: '2026-11-01T10:00:00Z', provenance: 'trusted' },
+	{ name: 'a.pdf', version: '2', status: 'ready', chunks: 30, ingested_at: '2026-11-20T10:00:00Z', provenance: 'trusted' },
+	{ name: 'b.md', version: '1', status: 'error', chunks: 0, provenance: null }]);
+if (st.documenti !== 3 || st.file !== 2 || st.chunks !== 40 || st.mediaChunks !== 13) fail('collectionStats: documents, files, chunks, mean: ' + JSON.stringify(st));
+if (st.ultimo !== '2026-11-20T10:00:00Z' || st.top[0].version !== '2') fail('collectionStats: last ingestion, biggest first');
+if (st.perStato.map(([k, v]) => `${k}=${v}`).join() !== 'ready=2,error=1') fail('collectionStats: by state');
+if (st.perProvenienza.map(([k, v]) => `${k}=${v}`).join() !== 'trusted=2,non registrata=1') fail('collectionStats: by provenance');
+if (collectionStats([]).mediaChunks !== 0) fail('collectionStats: an empty collection');
+const an = readFileSync('src/lib/components/CollectionAnalytics.svelte', 'utf8');
+if (!/getCollectionDocuments\(col, sc\)/.test(an) || !/\$: scope = `\$\{tier\}\/\$\{name\}`;/.test(an))
+	fail('CollectionAnalytics: the documents are read through the room as scope');
+if (!/getTopicIndexStatus\(tier, name\)/.test(an)) fail('CollectionAnalytics: the own index shows its indexing status');
+if (!/<CollectionAnalytics \{tier\} \{name\} collection=\{chip\.id\} ownIndex=\{chip\.popup === 'index'\} \/>/.test(readFileSync('src/lib/components/ChipPopup.svelte', 'utf8')))
+	fail('ChipPopup: a collection chip mounts the analytics');
 const web = ROOM_LISTS.web;
 const scope = { ingress: ['https://a.it/', 'mailfrom:x@y.it'], egress: ['https://b.it/', 'mailto:z@y.it'] };
 if (listEntries(scope, web[0]).join() !== 'https://a.it/') fail('web sources are the https ingress entries');
@@ -63,4 +85,4 @@ if (!/Consenti/.test(meth) || !/Chiedi/.test(meth) || !/Disabilita/.test(meth)) 
 const api = readFileSync('../orchestrator/server/api/topic_data.py', 'utf8');
 if (!/"set_verb"/.test(api)) fail('the orchestrator lets set_verb through');
 
-console.log('chip popups: mail, web, Drive, resources, methods by connection type ✓');
+console.log('chip popups: mail, web, Drive, resources, methods, collection analytics by connection type ✓');
