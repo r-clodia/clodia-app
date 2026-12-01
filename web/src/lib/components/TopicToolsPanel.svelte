@@ -12,8 +12,8 @@
 	 * signed room; this panel only edits the declaration.
 	 *
 	 * Since clodia-platform#662 the room's ingress/egress lists live here too,
-	 * in the card of the tool they serve and named for what they hold: Fonti /
-	 * Destinazioni (web), Mittenti / Destinatari (email), Gruppi e contatti
+	 * in the card of the tool they serve and named for what they hold: Fonti
+	 * (web, only the sources since #782), Mittenti / Destinatari (email), Gruppi e contatti
 	 * (chats), Cartelle remote (Drive). Adding an entry authorises its tool
 	 * (the gateway does it); removing the last one leaves the tool authorised.
 	 */
@@ -338,7 +338,7 @@
 							{/each}
 							{#each LISTS[id] ?? [] as l (l.title)}
 								<RoomList title={l.title} hint={l.hint} entries={entriesOf(l)} labels={scope?.labels}
-									scheme={l.scheme} placeholder={l.placeholder} {canEdit} {busy}
+									scheme={l.scheme} placeholder={l.placeholder} all={l.all} {canEdit} {busy}
 									on:add={(e) => void listAct(l.dirs, 'allow', e.detail)}
 									on:remove={(e) => void listAct(l.dirs, 'revoke', e.detail)} />
 							{/each}
@@ -419,7 +419,7 @@
 			{#each pendingLists as id (id)}
 				{#each LISTS[id] as l (l.title)}
 					<RoomList title="{catalogue[id].label} · {l.title}" entries={[]} scheme={l.scheme}
-						placeholder={l.placeholder} {canEdit} {busy}
+						placeholder={l.placeholder} all={l.all} {canEdit} {busy}
 						on:add={(e) => void listAct(l.dirs, 'allow', e.detail)} />
 				{/each}
 			{/each}
