@@ -7,20 +7,21 @@
 	 * The imports come from `meta.data`, which the page already loads: after
 	 * every action the panel fires `changed` and the page reloads the meta,
 	 * so there is one source of truth and no local copy to drift.
+	 *
+	 * Since #780 it is the body of the `/data` command only: the sidebar
+	 * section is gone and «Indicizza nel RAG» sits in the room header
+	 * (`TopicIndexToggle`).
 	 */
-	import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+	import { createEventDispatcher, onMount } from 'svelte';
 	import {
 		apiErrorDetail,
 		catalogLabel,
 		getDataCatalog,
-		getTopicIndexStatus,
 		importTopicData,
 		removeTopicData,
-		setTopicIndex,
 		type DataCatalogEntry,
 		type TopicDataImport,
-		type TopicIndexMeta,
-		type TopicIndexStatus
+		type TopicIndexMeta
 	} from '$lib/api/client';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import DataPicker from '$lib/components/DataPicker.svelte';
@@ -44,8 +45,6 @@
 
 	const dispatch = createEventDispatcher<{
 		changed: void;
-		/** The toggle's job, for the section header (#648). */
-		indexjob: { running: boolean; label: string };
 		/** Open the page's re-classification dialog (a DM's tier, #670). */
 		retier: void;
 	}>();
@@ -54,63 +53,9 @@
 	let catalogErr = '';
 	let busy = false;
 	let pendingRemove: TopicDataImport | null = null;
-	let confirmIndexOff = false;
 
-	// The room's toggle (clodia-platform#648): OFF unless `on: true`. The
-	// status (and its job) comes from the gateway; the meta is the fallback
-	// until the first answer.
-	let status: TopicIndexStatus | null = null;
-	let pollTimer: ReturnType<typeof setTimeout> | null = null;
-	let destroyed = false;
-	$: indexEnabled = status ? status.on : topicIndex?.on === true;
-	$: indexCollection = status?.collection || topicIndex?.collection || '';
-	$: job = status?.job;
-	$: jobRunning = job?.state === 'indexing' || job?.state === 'deindexing';
-	// The periodic passes after the job (#689): 15 files per pass, so a big
-	// room stays «in corso» well after the toggle's job has ended.
-	$: progress = indexEnabled ? (status?.progress ?? null) : null;
-	$: passPending = !jobRunning && progress?.pending === true;
-	$: progressLabel = progress ? `${progress.indexed}/${progress.expected} file` : '';
-	$: jobLabel = jobRunning
-		? `${job?.state === 'indexing' ? 'Indicizzazione' : 'Deindicizzazione'} in corso` +
-			(job?.total ? ` · ${job?.done ?? 0}/${job.total}` : '…')
-		: passPending
-			? `Indicizzazione in corso · ${progressLabel}`
-			: '';
-	$: dispatch('indexjob', { running: jobRunning || passPending, label: jobLabel });
-
-	/** True while this panel has seen a job running: when it ends, the page
-	 *  reloads the meta (the collection may have changed). */
-	let wasRunning = false;
-
-	async function loadStatus() {
-		if (pollTimer) clearTimeout(pollTimer);
-		pollTimer = null;
-		try {
-			status = await getTopicIndexStatus(tier, name);
-		} catch {
-			// A transient error: keep the last state and try again below.
-		}
-		const running = status?.job?.state === 'indexing' || status?.job?.state === 'deindexing';
-		if (running) {
-			wasRunning = true;
-			if (!destroyed) pollTimer = setTimeout(() => void loadStatus(), 2000);
-		} else {
-			if (wasRunning) {
-				wasRunning = false;
-				dispatch('changed');
-			}
-			// Periodic passes still at work (#689): one pass every few minutes,
-			// so a slow poll is enough to see the count move.
-			if (status?.on && status?.progress?.pending && !destroyed)
-				pollTimer = setTimeout(() => void loadStatus(), 60000);
-		}
-	}
-
-	onDestroy(() => {
-		destroyed = true;
-		if (pollTimer) clearTimeout(pollTimer);
-	});
+	// The topic's own index: its name, to label it (the toggle is in the header, #780).
+	$: indexCollection = topicIndex?.collection || '';
 	const isOwnIndex = (imp: TopicDataImport) =>
 		imp.kind === 'rag' && !!indexCollection && imp.name === indexCollection;
 
@@ -143,7 +88,6 @@
 	// the entries they may import: the others show no tier).
 	onMount(() => {
 		void loadCatalog();
-		void loadStatus();
 	});
 
 	async function run(label: string, fn: () => Promise<unknown>) {
@@ -171,26 +115,6 @@
 		});
 	}
 
-	async function switchIndex(enabled: boolean) {
-		if (busy || jobRunning) return;
-		busy = true;
-		try {
-			status = await setTopicIndex(tier, name, enabled);
-			wasRunning = true;
-			toastSuccess(enabled ? 'Indicizzazione avviata' : 'Deindicizzazione avviata');
-		} catch (e) {
-			toastError('Indice RAG del canale', apiErrorDetail(e));
-		} finally {
-			busy = false;
-		}
-		void loadStatus();
-	}
-
-	async function confirmIndexDisable() {
-		await switchIndex(false);
-		confirmIndexOff = false;
-	}
-
 	async function confirmRemove() {
 		const imp = pendingRemove;
 		if (!imp) return;
@@ -198,61 +122,6 @@
 		pendingRemove = null;
 	}
 </script>
-
-<div class="topic-index">
-	<div class="data-head">
-		<span class="kind kind-rag">RAG</span>
-		<span class="index-label">Indicizza nel RAG</span>
-		{#if canEdit}
-			<label class="switch" title={jobRunning ? 'Attendi la fine del lavoro in corso' : ''}>
-				<input type="checkbox" checked={indexEnabled} disabled={busy || jobRunning}
-					on:click|preventDefault={() =>
-						indexEnabled ? (confirmIndexOff = true) : void switchIndex(true)} />
-				<span class="slider" aria-hidden="true"></span>
-			</label>
-		{:else}
-			<span class="index-state" class:off={!indexEnabled}>{indexEnabled ? 'attivo' : 'spento'}</span>
-		{/if}
-	</div>
-	{#if jobRunning}
-		<p class="index-job" role="status">
-			<span class="spinner" aria-hidden="true"></span>{jobLabel}
-			{#if job?.total}<progress max={job.total} value={job.done ?? 0}></progress>{/if}
-		</p>
-		<p class="muted">Puoi aprire altri topic: il lavoro continua e qui resta visibile fino alla fine.</p>
-	{:else if job?.state === 'error'}
-		<p class="err" role="alert">
-			{indexEnabled ? 'Indicizzazione' : 'Deindicizzazione'} non riuscita{job.error ? `: ${job.error}` : ''}.
-			{#if canEdit}
-				<button type="button" class="link-btn" disabled={busy}
-					on:click={() => void switchIndex(indexEnabled)}>Riprova</button>
-			{/if}
-		</p>
-	{:else if indexEnabled && passPending && progress}
-		<p class="index-job" role="status">
-			<span class="spinner" aria-hidden="true"></span>{jobLabel}
-			<progress max={progress.expected || 1} value={progress.indexed}></progress>
-		</p>
-		<p class="muted">
-			Un lotto di file ogni pochi minuti; ultimo passaggio
-			{new Date(progress.at).toLocaleTimeString()}. I messaggi sono indicizzati dal
-			{status?.since ? new Date(status.since).toLocaleString() : 'momento dell\'attivazione'}.
-		</p>
-	{:else if indexEnabled}
-		<p class="muted">
-			{#if progress}
-				Indicizzati {progressLabel} del canale (Drive collegato compreso),
-				ultimo controllo {new Date(progress.at).toLocaleString()};
-			{:else}
-				File del canale in attesa del primo passaggio di indicizzazione;
-			{/if}
-			messaggi dal
-			{status?.since ? new Date(status.since).toLocaleString() : 'momento dell\'attivazione'}.
-		</p>
-	{:else}
-		<p class="muted">Spento: nulla di questo canale è nel RAG.</p>
-	{/if}
-</div>
 
 {#if imports.length === 0}
 	<p class="muted">Nessun dato importato in questo topic.</p>
@@ -314,17 +183,6 @@
 {/if}
 
 <ConfirmDialog
-	open={confirmIndexOff}
-	title="Togliere il canale dal RAG?"
-	message="Tutti i contenuti di questo canale (file, Drive collegato e messaggi) vengono tolti dal RAG e gli agenti non potranno più cercarvi. Riattivando, i file vengono reindicizzati ma i messaggi solo da quel momento in poi."
-	confirmLabel="Togli dal RAG"
-	destructive
-	loading={busy}
-	on:confirm={confirmIndexDisable}
-	on:cancel={() => (confirmIndexOff = false)}
-/>
-
-<ConfirmDialog
 	open={pendingRemove !== null}
 	title="Togliere dal topic?"
 	message={pendingRemove
@@ -349,23 +207,6 @@
 	}
 	.kind-rag { color: #a855f7; border-color: rgba(168, 85, 247, 0.5); }
 	.kind-datastore { color: #0ea5e9; border-color: rgba(14, 165, 233, 0.5); }
-	.topic-index {
-		margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
-	}
-	.index-label { flex: 1; min-width: 0; }
-	.index-state { font-size: 10px; color: #16a34a; white-space: nowrap; }
-	.index-state.off { color: var(--fg-muted); }
-	.index-job { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; margin: 6px 0 2px; color: var(--fg); }
-	.index-job progress { flex: 1 1 80px; min-width: 60px; height: 6px; }
-	.spinner { width: 10px; height: 10px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
-	@keyframes spin { to { transform: rotate(360deg); } }
-	.switch { position: relative; display: inline-block; width: 30px; height: 16px; flex: 0 0 auto; }
-	.switch input { opacity: 0; width: 0; height: 0; }
-	.slider { position: absolute; inset: 0; border-radius: 16px; background: var(--border); cursor: pointer; transition: background .15s; }
-	.slider::before { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform .15s; }
-	.switch input:checked + .slider { background: var(--accent); }
-	.switch input:checked + .slider::before { transform: translateX(14px); }
-	.switch input:disabled + .slider { opacity: .5; cursor: default; }
 	.own-index {
 		font-size: 9px; padding: 1px 5px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
 		color: var(--fg-muted); border: 1px dashed var(--border);
