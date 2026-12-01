@@ -18,6 +18,7 @@
 		type McpEffect, type McpToolAction, type Toolbox, type UriLabelInfo
 	} from '$lib/api/client';
 	import type { Chip } from '$lib/connectedChips';
+	import CollectionAnalytics from '$lib/components/CollectionAnalytics.svelte';
 	import McpMethods from '$lib/components/McpMethods.svelte';
 	import McpResources from '$lib/components/McpResources.svelte';
 	import RoomList from '$lib/components/RoomList.svelte';
@@ -87,7 +88,10 @@
 </script>
 
 <div class="chip-popup">
-	{#if chip.popup === 'web'}
+	{#if chip.popup === 'collection' || chip.popup === 'index'}
+		<!-- A RAG collection: its analytics (#786); read-only for everyone. -->
+		<CollectionAnalytics {tier} {name} collection={chip.id} ownIndex={chip.popup === 'index'} />
+	{:else if chip.popup === 'web'}
 		{#each ROOM_LISTS.web as l (l.title)}
 			<RoomList title={l.title} hint={l.hint} entries={listEntries(scope, l)} labels={scope?.labels}
 				scheme={l.scheme} placeholder={l.placeholder} all={l.all} {canEdit} {busy}

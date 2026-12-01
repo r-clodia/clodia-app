@@ -3,6 +3,13 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.3 · 2026-12-01
+
+- **A RAG collection's chip opens its analytics** (clodia-platform#786).
+  - Imported collection: documents, files, chunks (total and per document), last ingestion, breakdown by state and provenance, and the documents largest first. Read through the room, so a participant sees only what the room imports.
+  - The topic's own index: its indexing status (files indexed out of expected, last pass, messages since when).
+  - The popup title of the web chip now reads «Web: fonti».
+
 ## 0.8.2 · 2026-12-01
 
 - **A link in a message asks «Da dove viene?» like attachments** (clodia-platform#785). At send, the owner or an admin is asked about the web links the channel's Fonti don't cover:
