@@ -17,6 +17,7 @@
 	import ArtifactCanvas from '$lib/components/ArtifactCanvas.svelte';
 	import TopicTriggersPanel from '$lib/components/TopicTriggersPanel.svelte';
 	import TopicDataPanel from '$lib/components/TopicDataPanel.svelte';
+	import TopicIndexToggle from '$lib/components/TopicIndexToggle.svelte';
 	import TopicToolsPanel from '$lib/components/TopicToolsPanel.svelte';
 	import ConnectPopup from '$lib/components/ConnectPopup.svelte';
 	import MailListsPopup from '$lib/components/MailListsPopup.svelte';
@@ -2189,8 +2190,6 @@
 	$: triggerAgents = participants.filter((participant) => aiAgents.includes(participant));
 	/** Verbs enabled in this room (#609), once the Strumenti panel has loaded. */
 	let toolsCount: number | null = null;
-	/** The room RAG toggle's running job, shown on the «Dati» header (#648). */
-	let indexJobLabel = '';
 	$: (tier, name), (toolsCount = null);
 	// Non proporre agent il cui tier è insufficiente per il topic (eligible=false).
 	// Gli agent senza record di idoneità (es. umani) restano proponibili.
@@ -2559,6 +2558,10 @@
 					aria-label={inactive ? 'Casella del canale non attiva: manca la casella della colonia' : `Copia l'indirizzo della casella del canale: ${roomInbox.address}`}
 					on:click={() => roomInbox && void copyAddress(roomInbox.address)}>📭</button>
 			{/if}
+			<!-- «Indicizza nel RAG», next to 📭 (#780): the owner or an admin
+			     switches it, everyone sees its state. -->
+			<TopicIndexToggle {tier} {name} topicIndex={info?.meta?.index}
+				canEdit={isOwner || $isAdmin} on:changed={refreshInfo} />
 			<button type="button" class="reset-context" on:click={resetContext} disabled={resetting || sending}>
 				{resetting ? 'Reset…' : 'Reset contesto'}
 			</button>
@@ -3155,18 +3158,9 @@
 					<summary>Trigger</summary>
 					{@render corpo_trigger()}
 				</details>
-				<!-- Datastores and RAG collections the topic imports, with each agent's
-				     access inside this topic (clodia-platform#595). -->
-				<details class="side-section">
-					<summary>
-						<span>Dati</span>
-						{#if indexJobLabel}
-							<span class="section-count index-running" title={indexJobLabel}>RAG…</span>
-						{/if}
-						<span class="section-count">{(info?.meta?.data ?? []).length}</span>
-					</summary>
-					{@render corpo_data()}
-				</details>
+				<!-- «Dati» (#595) is no longer a sidebar section (owner, 1 Dec 2026,
+				     #780): imports live in 🔌 Connetti and the chips, a DM's tier in
+				     the header, «Indicizza nel RAG» next to 📭. `/data` still opens it. -->
 				<!-- «In ascolto» (clodia-platform#675/#680): the sources the room
 				     listens to, one Add form; the technical lists stay in Strumenti. -->
 				<details class="side-section" open>
@@ -3603,8 +3597,7 @@
 							imports={info?.meta?.data ?? []} topicIndex={info?.meta?.index}
 							agents={triggerAgents}
 							canEdit={isOwner || $isAdmin} on:changed={refreshInfo}
-							isDm={info?.meta?.kind === 'dm'} on:retier={() => (retierOpen = true)}
-							on:indexjob={(e) => (indexJobLabel = e.detail.running ? e.detail.label : '')} />
+							isDm={info?.meta?.kind === 'dm'} on:retier={() => (retierOpen = true)} />
 					{/key}
 {/snippet}
 {#snippet corpo_listen(principale: boolean, modo: 'view' | 'add' | 'remove')}

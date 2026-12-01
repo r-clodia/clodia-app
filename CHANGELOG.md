@@ -3,6 +3,19 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.7.1 · 2026-12-01
+
+- **The sidebar's «Dati» section is gone** (clodia-platform#780). Its functions now live elsewhere:
+  - imports: 🔌 Connetti and the composer chips;
+  - a DM's tier: the header's tier button;
+  - «Indicizza nel RAG»: the room header, next to 📭.
+- The RAG toggle is a `RAG` pill in the room header (`TopicIndexToggle`):
+  - it shows on, off, working (with progress) or ⚠ failed; a click on ⚠ retries;
+  - the tooltip gives the full status;
+  - the owner or an admin switches it, and switching off asks first;
+  - everyone else sees the state only.
+- `TopicDataPanel` is now only the `/data` command's body, without the toggle.
+
 ## 0.7.0 · 2026-11-30
 
 - **Connection chips open their own popup** (clodia-platform#779). Clicking a chip in the composer opens:
