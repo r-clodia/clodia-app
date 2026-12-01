@@ -4,7 +4,7 @@
  * (owner, 24 Nov 2026). Pure, in `.js` so the guard script can execute it.
  */
 
-/** @typedef {'mail' | 'web' | 'drive' | 'resources' | 'methods' | 'connect'} ChipPopup */
+/** @typedef {'mail' | 'web' | 'drive' | 'resources' | 'methods' | 'collection' | 'index' | 'connect'} ChipPopup */
 /** @typedef {{ kind: 'mcp' | 'mail' | 'rag' | 'datastore', id: string, label: string, title: string, icon: string, popup: ChipPopup }} Chip */
 
 /**
@@ -100,7 +100,11 @@ export function connectedChips(box, imports, catalog, ownIndex = '', ownName = '
 		const label = importLabel(i, byName, ownIndex, ownName);
 		const title = label === shortDataName(i.name) ? `${KIND[kind]} · ${i.name}`
 			: `${KIND[kind]} · indice del topic ${label} (${i.name})`;
-		data.push({ kind, id: i.name, label, title, icon: ICON[kind], popup: 'connect' });
+		// A RAG collection opens its analytics (#786): the room's own index its
+		// indexing status, an imported one its documents and chunks.
+		/** @type {ChipPopup} */
+		const popup = kind !== 'rag' ? 'connect' : i.name === ownIndex ? 'index' : 'collection';
+		data.push({ kind, id: i.name, label, title, icon: ICON[kind], popup });
 	}
 	// By the name a person reads, not by the technical id.
 	data.sort((a, b) => a.label.localeCompare(b.label));
