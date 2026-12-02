@@ -321,7 +321,9 @@ _DATASTORE_TOOLS: list[Tool] = [
                 "datastore": {"type": "string", "description": (
                     "'<pack>/<nome>', es. 'base-pack/contacts'; l'istanza di una struttura "
                     "è '<pack>/<struttura>:<nome>', e '<pack>/<struttura>' vale l'unica "
-                    "istanza importata in questo scope")},
+                    "istanza importata in questo scope. Il nome esatto dei database di "
+                    "questo topic è nel preambolo del turno (DATI IMPORTATI): non "
+                    "ricostruirlo")},
                 "query": {"type": "string", "description": "una SELECT (o PRAGMA table_info/table_list)"},
                 "params": {"type": "array", "description": "parametri posizionali legati con '?'"},
                 "max_bytes": {"type": "integer", "minimum": 1, "maximum": 262144,
@@ -345,7 +347,9 @@ _DATASTORE_TOOLS: list[Tool] = [
                 "datastore": {"type": "string", "description": (
                     "'<pack>/<nome>', es. 'base-pack/contacts'; l'istanza di una struttura "
                     "è '<pack>/<struttura>:<nome>', e '<pack>/<struttura>' vale l'unica "
-                    "istanza importata in questo scope")},
+                    "istanza importata in questo scope. Il nome esatto dei database di "
+                    "questo topic è nel preambolo del turno (DATI IMPORTATI): non "
+                    "ricostruirlo")},
                 "statement": {"type": "string", "description": "una INSERT/UPDATE/DELETE"},
                 "params": {"type": "array", "description": "parametri posizionali legati con '?'"},
             },
@@ -6345,7 +6349,12 @@ def _datastore_authorize(key: str, *, write: bool) -> dict:
         st = datastores.structure(f"{pack}/{dsname}") \
             if datastores.INSTANCE_SEP not in dsname else None
         if st is None:
-            raise ValueError(f"datastore sconosciuto: '{key}'")
+            from . import topic_data
+            names = sorted(e["name"] for e in topic_data.scope_imports(topic_data.scope_of_call())
+                           if e["kind"] == "datastore") if not is_on_behalf() else []
+            raise ValueError(f"datastore sconosciuto: '{key}'"
+                             + (f"; importati qui (usa il nome esatto): {', '.join(names)}"
+                                if names else ""))
         # A STRUCTURE id (#684, the `<DATASTORE:name>` token of a skill): the
         # instance imported in the scope of the signed claim, decided by
         # `datastore_instances.resolve` (which authorises it as below).
