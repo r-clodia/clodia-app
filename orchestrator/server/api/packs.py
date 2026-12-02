@@ -110,9 +110,24 @@ def _valid_upstream(up: dict | None) -> bool:
 
 def _pack_upstream(name: str) -> dict | None:
     """`upstream: {repo, path, ref}` dal manifest installato (o dal catalogo
-    bundled come fallback). None se il pack non dichiara un upstream."""
-    candidates = [pack_import.PACKS_META_DIR / name / "pack.yaml",
-                  workspace_path(f"catalogs/packs/{name}/pack.yaml")]
+    bundled come fallback). None se il pack non dichiara un upstream.
+
+    A FIRST-PARTY pack takes it from the bundled catalogue first: where it comes
+    from is decided by the code that runs, not by the copy installed long ago
+    (clodia-platform#789). base-pack moved from clodia-logic to clodia-app,
+    and terra's installed manifest kept pointing at clodia-logic, so Update
+    found nothing newer and the Segretario stayed on a quarantined runtime.
+    Only a reserved name counts, and only when the bundled manifest says
+    `first_party: true`."""
+    installed = pack_import.PACKS_META_DIR / name / "pack.yaml"
+    bundled = workspace_path(f"catalogs/packs/{name}/pack.yaml")
+    candidates = [installed, bundled]
+    if name in _reserved_names() and bundled.is_file():
+        try:
+            if (yaml.safe_load(bundled.read_text(encoding="utf-8")) or {}).get("first_party"):
+                candidates = [bundled, installed]
+        except Exception:  # noqa: BLE001 — an unreadable bundle falls back to the installed copy
+            pass
     for src in candidates:
         if not src.is_file():
             continue
