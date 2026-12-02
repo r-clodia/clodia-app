@@ -384,7 +384,8 @@ def authorize(kind: str, resource: str, *, write: bool, agent: str,
             "(riattivalo per usarli)")
     imp = _find(meta, kind, resource)
     if imp is None:
-        raise PermissionError(f"{kind} '{resource}' non è importato nel topic {scope}")
+        raise PermissionError(f"{kind} '{resource}' non è importato nel topic {scope}"
+                              + imported_names_hint(meta, kind))
     entry = cat.get(kind, resource)
     if entry is None:
         raise PermissionError(f"{kind} '{resource}' non è più nel catalogo dei dati")
@@ -442,6 +443,16 @@ def visible(kind: str, *, agent: str, scope: str | None,
             continue
         out.add(e["name"])
     return out
+
+
+def imported_names_hint(meta: dict, kind: str) -> str:
+    """«; importati qui: a, b» — the exact names of what this room imports of
+    `kind`, so an agent that guessed a name corrects itself instead of
+    reporting a missing permission (owner, 2 Dec 2026, clodia-platform#787)."""
+    names = sorted(e["name"] for e in imports(meta) if e["kind"] == kind)
+    if not names:
+        return f"; questo topic non importa nessun {kind}"
+    return "; importati qui (usa il nome esatto): " + ", ".join(names)
 
 
 def scope_imports(scope: str | None) -> list[dict]:
