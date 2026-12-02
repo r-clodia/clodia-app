@@ -7,11 +7,14 @@ from unittest.mock import patch
 
 from . import channels
 
-META = {"index": {"collection": "topic-own"},
+META = {"index": {"collection": "topic-own"}, "owner": "davide",
+        "participants": {"sales": "contributor", "clodia": "contributor"},
         "data": [{"kind": "rag", "name": "topic-own", "grants": {"sales": "read"}},
                  {"kind": "rag", "name": "topic-da98f920", "grants": {"sales": "read", "x": "read"}},
                  {"kind": "datastore", "name": "tomato/leads", "grants": {"sales": "write"}},
-                 {"kind": "rag", "name": "eu-normativa", "grants": {"x": "read"}}]}
+                 {"kind": "rag", "name": "eu-normativa", "grants": {"x": "read"}},
+                 # #787: an import with no grants, as every import since #653
+                 {"kind": "datastore", "name": "assetti-contabili/contabilita:tomato", "grants": {}}]}
 
 
 class DataHintTests(unittest.TestCase):
@@ -31,8 +34,23 @@ class DataHintTests(unittest.TestCase):
         self.assertIn("datastore.write", h)
         self.assertIn("eu-normativa", h)               # every participant reads the RAG (#621)
 
-    def test_nothing_granted_nothing_said(self):
-        self.assertNotIn("datastore", self.hint("nessuno"))   # a datastore needs its grant
+    def test_a_participant_sees_every_import_grants_or_not(self):
+        """#653: being in the room is enough; #787: the preamble used to hide
+        every datastore whose import carried no per-agent grant."""
+        h = self.hint("clodia")
+        self.assertIn('datastore.read(datastore="assetti-contabili/contabilita:tomato", query="SELECT', h)
+        self.assertIn("usa questo nome esatto", h)
+        self.assertIn('datastore.read(datastore="tomato/leads"', h)
+        self.assertNotIn("sql=", h)                     # the parameter is `query`
+        self.assertIn("indice RAG di QUESTO topic", h)
+
+    def test_the_own_index_is_read_only(self):
+        h = self.hint("clodia")
+        own = next(l for l in h.splitlines() if "QUESTO topic" in l)
+        self.assertIn("(lettura)", own)
+
+    def test_an_outsider_hears_nothing(self):
+        self.assertEqual(self.hint("nessuno"), "")
         self.assertEqual(self.hint(None), "")
         self.assertEqual(self.hint("sales", meta={}), "")
 

@@ -3,6 +3,13 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.4 · 2026-12-02
+
+- **Agents see the exact names of the room's databases** (clodia-platform#787). An agent had guessed a datastore's name and read the refusal as a missing permission.
+  - **Turn preamble:** the DATI IMPORTATI section names every import to every participant, as the gateway decides since #653. Before, it read the per-agent grants, which are always empty now, and hid every datastore. The example uses `query=`, not `sql=`.
+  - **Gateway:** a name that is not imported, or is unknown, gets back «importati qui (usa il nome esatto): …», limited to the call's room.
+  - **`datastore.read`/`write`:** the parameter description points to the preamble.
+
 ## 0.8.3 · 2026-12-01
 
 - **A RAG collection's chip opens its analytics** (clodia-platform#786).

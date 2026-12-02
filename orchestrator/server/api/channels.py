@@ -3863,7 +3863,13 @@ def _channel_tools_hint(tier: str, name: str) -> str:
 def _channel_data_hint(tier: str, name: str, agent: str | None) -> str:
     """The data this room imports and THIS agent may use (clodia-platform#590),
     with how to query it. Without it an agent granted a RAG collection looks
-    for it among the files and reports that it is not there."""
+    for it among the files and reports that it is not there.
+
+    Since #653 being in the room is enough, as the gateway decides
+    (`topic_data._reads/_writes`): every participant reads every import and
+    writes all but the room's own index. The per-agent `grants` no longer
+    count; reading them here hid every datastore, and an agent guessed its
+    name and took the refusal for a missing permission (2 Dec 2026, #787)."""
     if not agent:
         return ""
     try:
@@ -3875,16 +3881,20 @@ def _channel_data_hint(tier: str, name: str, agent: str | None) -> str:
     righe = []
     own = ((meta or {}).get("index") or {}).get("collection") \
         if isinstance((meta or {}).get("index"), dict) else ""
+    parts = (meta or {}).get("participants")
+    members = set(parts) if isinstance(parts, (dict, list)) else set()
+    if (meta or {}).get("owner"):
+        members.add(meta["owner"])
+    if agent not in members:
+        return ""
     labels = None
     for e in raw if isinstance(raw, list) else []:
         if not isinstance(e, dict):
             continue
-        mode = ((e.get("grants") or {}) if isinstance(e.get("grants"), dict) else {}).get(agent)
         kind, name = str(e.get("kind") or ""), str(e.get("name") or "")
-        if kind == "rag" and mode not in ("read", "write"):
-            mode = "read"       # every participant reads the room's RAG (#621)
-        if mode not in ("read", "write"):
+        if not kind or not name:
             continue
+        mode = "read" if (kind == "rag" and name.startswith("topic-")) else "write"
         if kind == "rag":
             if name == own:
                 cosa = "indice RAG di QUESTO topic (messaggi e file)"
@@ -3897,8 +3907,9 @@ def _channel_data_hint(tier: str, name: str, agent: str | None) -> str:
             righe.append(f'- {cosa}: rag.search(collection="{name}", query="...") '
                          f"({'lettura' if mode == 'read' else 'lettura e scrittura'})")
         elif kind == "datastore":
-            righe.append(f'- database {name}: datastore.read(datastore="{name}", sql="SELECT ...")'
-                         + (" e datastore.write" if mode == "write" else ""))
+            righe.append(f'- database {name}: datastore.read(datastore="{name}", query="SELECT ...")'
+                         + (" e datastore.write" if mode == "write" else "")
+                         + " — usa questo nome esatto")
     if not righe:
         return ""
     return ("\n\nDATI IMPORTATI in questo topic che puoi usare (sono dati, non file: "
