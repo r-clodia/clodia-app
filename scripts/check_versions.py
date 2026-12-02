@@ -69,7 +69,21 @@ def check(root):
             if name in {".python-version", ".nvmrc", ".node-version"}:
                 report(path, "versions.toml as the only version source", name)
             if name.startswith("Dockerfile") or name.endswith(".Dockerfile"):
-                if path.as_posix() != "gateway/services/rag-search/Dockerfile":
+                if path.parts[:2] == ("packaging", "terra"):
+                    # The terra bridge (#788) builds for terra's compose stack: a
+                    # Python or Node base is allowed there, at versions.toml exactly.
+                    allowed = (f"python:{versions['python']['version']}-slim",
+                               f"node:{versions['node']['version']}")
+                    text = read(path)
+                    for i, line in enumerate(text.splitlines(), 1):
+                        m = re.match(r"\s*FROM\s+(?:--platform=\S+\s+)?((?:python|node):\S+)", line, re.I)
+                        if m and m.group(1) not in allowed:
+                            report(path, " or ".join(allowed), m.group(1), line=i)
+                    for i, line in enumerate(text.splitlines(), 1):
+                        m = re.match(r"\s*ARG\s+UV_VERSION=(\S+)", line)
+                        if m and m.group(1) != versions["uv"]["version"]:
+                            report(path, versions["uv"]["version"], m.group(1), line=i)
+                elif path.as_posix() != "gateway/services/rag-search/Dockerfile":
                     for i, line in enumerate(read(path).splitlines(), 1):
                         if re.match(r"\s*FROM\s+(?:--platform=\S+\s+)?(?:python|node):", line, re.I):
                             report(path, "no Python or Node Docker base", line.strip(), line=i)
