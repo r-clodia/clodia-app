@@ -3,6 +3,12 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.6 · 2026-12-02
+
+- **base-pack now updates from clodia-app** (clodia-platform#789). Its upstream was still clodia-logic (7.54.0), so on terra Update found nothing newer and the Segretario stayed on opencode, now quarantined, with no provider.
+  - A first-party pack's update source is the one the running code declares.
+  - google-pack stays on clodia-logic, where its gateway component is pinned.
+
 ## 0.8.5 · 2026-12-02
 
 - **terra bridge** (clodia-platform#788): `packaging/terra/` runs clodia-app's backend in terra's compose stack until phase 1. Containers, volumes and data stay; the agent-server clones clodia-app at a release tag (`orchestrator/`, dependencies from `uv.lock`), and clodia-tools and webui are built from `gateway/` and `web/`.
