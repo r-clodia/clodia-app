@@ -162,9 +162,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck
-        run: brew install shellcheck && shellcheck -x packaging/macos/install.sh packaging/macos/clodia-app packaging/macos/test_install.sh
+        run: brew install shellcheck && shellcheck -x packaging/macos/install.sh packaging/macos/clodia-app packaging/macos/test_install.sh packaging/terra/switch.sh packaging/terra/entrypoint.sh packaging/terra/test_switch.sh
       - name: installer tests
         run: bash packaging/macos/test_install.sh
+      - name: terra bridge tests (#788)
+        run: bash packaging/terra/test_switch.sh
 
   install-macos:
     needs: versions
