@@ -4,7 +4,7 @@
 # It is clodia-tools' Dockerfile with one change: the dependencies come from
 # `uv.lock` (clodia-app locks them, #773) instead of a requirements.txt that no
 # longer exists. Same base, same system packages, same command.
-FROM python:3.12-slim
+FROM python:3.12.16-slim
 
 WORKDIR /app
 
