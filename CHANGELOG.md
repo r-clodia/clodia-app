@@ -3,6 +3,12 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.5 · 2026-12-02
+
+- **terra bridge** (clodia-platform#788): `packaging/terra/` runs clodia-app's backend in terra's compose stack until phase 1. Containers, volumes and data stay; the agent-server clones clodia-app at a release tag (`orchestrator/`, dependencies from `uv.lock`), and clodia-tools and webui are built from `gateway/` and `web/`.
+  - `switch.sh` switches, moves to another release, shows the status or rolls back (the previous images are kept). It is run as the owner of the containers.
+  - `test_switch.sh` and shellcheck run in CI.
+
 ## 0.8.4 · 2026-12-02
 
 - **Agents see the exact names of the room's databases** (clodia-platform#787). An agent had guessed a datastore's name and read the refusal as a missing permission.
