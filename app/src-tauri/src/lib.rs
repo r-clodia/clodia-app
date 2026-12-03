@@ -1,30 +1,83 @@
-//! Clodia desktop app, phase 0 (clodia-platform#755, ADR 0001 §4–§5).
+//! Clodia desktop app (clodia-platform#755, #749; ADR 0001 §3–§5).
 //!
 //! A Tauri window that opens clodia-web from the front door on
 //! `127.0.0.1:<port>`. The front door serves the embedded web build and
-//! proxies to today's agent-server and clodia-tools, either on this machine or
-//! on a backend host reached through an SSH tunnel.
+//! proxies to the orchestrator and the gateway: today's containers on this
+//! machine or on a backend host reached through an SSH tunnel, or, with
+//! `mode = "native"`, the app's own children (`supervisor`).
 
 pub mod config;
 pub mod download;
 pub mod frontdoor;
 pub mod logging;
+pub mod supervisor;
 pub mod tunnel;
 pub mod update;
 
 use config::AppConfig;
 use frontdoor::{assets::Embedded, FrontDoor};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 static WINDOW_SEQ: AtomicUsize = AtomicUsize::new(1);
+/// Set in `setup`: the supervisor reports a child that stays down through it.
+static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
 /// What the app opens in its main window: the front door, or an error page.
 enum Start {
-    FrontDoor { port: u16, secret: String },
+    FrontDoor { port: u16, secret: String, backends: Option<supervisor::Handle> },
     Problem(String),
+}
+
+/// Show `message` in the Home window (a native child stays down: #749).
+fn show_problem(message: String) {
+    if let Some(app) = APP.get() {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.navigate(problem_page(&message));
+        }
+    }
+}
+
+/// Start the native backends (#749), or explain what is missing.
+fn start_native(config: &AppConfig, data_dir: &std::path::Path) -> Result<supervisor::Handle, String> {
+    let source = config.native_source();
+    for component in ["gateway", "orchestrator"] {
+        let py = supervisor::python_for(&source, component, config.native_python().as_deref());
+        if !py.exists() {
+            return Err(format!(
+                "The {component} cannot start: {} does not exist.\n\n\
+                 Native mode runs the backends from the source checkout {}. Prepare it with\n\
+                 `uv sync --frozen` in its gateway/ and orchestrator/ directories\n\
+                 (the installer does it with --native), or set [native] python in app.toml.",
+                py.display(),
+                source.display()
+            ));
+        }
+    }
+    let (g, o) = match (tunnel::free_port(), tunnel::free_port()) {
+        (Ok(g), Ok(o)) => (g, o),
+        _ => return Err("No free local port for the backends.".into()),
+    };
+    let app_log = Arc::new(logging::RotatingLog::new(&data_dir.join("logs").join("app.log"), 10 * 1024 * 1024, 5));
+    let swap_log = app_log.clone();
+    let pending = supervisor::restore_pending(data_dir);
+    let sup = supervisor::Supervisor {
+        data_dir: data_dir.to_path_buf(),
+        specs: supervisor::source_specs(source, config.native_python(), data_dir.to_path_buf()),
+        timing: supervisor::Timing::default(),
+        on_fatal: Box::new(show_problem),
+        // The swap itself arrives with the native restore (#761).
+        restore_swap: Box::new(move || {
+            swap_log.line(&format!("restore swap requested ({}): not implemented before #761", pending.display()));
+        }),
+        app_log,
+    };
+    let handle = tauri::async_runtime::block_on(async move { sup.start(g, o) });
+    let wake = handle.clone();
+    tauri::async_runtime::spawn(supervisor::watch_wake(wake, std::time::Duration::from_secs(10)));
+    Ok(handle)
 }
 
 /// Bind the front door and start the tunnel, or explain why not.
@@ -33,7 +86,7 @@ fn prepare(data_dir: &std::path::Path) -> Start {
         Ok(c) => c,
         Err(e) => return Start::Problem(format!("The configuration cannot be read.\n\n{e}")),
     };
-    if let Some(msg) = config.same_machine_conflict() {
+    if let Some(msg) = config.mode_problem().or_else(|| config.same_machine_conflict()) {
         return Start::Problem(msg);
     }
     let tools_token = match config.tools_ui_token() {
@@ -51,7 +104,17 @@ fn prepare(data_dir: &std::path::Path) -> Start {
         }
     };
     let log = Arc::new(logging::RotatingLog::frontdoor(data_dir));
-    let (orchestrator, gateway) = if config.is_remote() {
+    let mut backends = None;
+    let (orchestrator, gateway) = if config.is_native() {
+        match start_native(&config, data_dir) {
+            Ok(h) => {
+                let urls = (h.orchestrator.clone(), h.gateway.clone());
+                backends = Some(h);
+                urls
+            }
+            Err(msg) => return Start::Problem(msg),
+        }
+    } else if config.is_remote() {
         let (a, b) = match (tunnel::free_port(), tunnel::free_port()) {
             (Ok(a), Ok(b)) => (a, b),
             _ => return Start::Problem("No free local port for the SSH tunnel.".into()),
@@ -60,15 +123,15 @@ fn prepare(data_dir: &std::path::Path) -> Start {
         let args = tunnel::ssh_args(&host, a, config.backend.orchestrator_port, b, config.backend.gateway_port);
         let tlog = log.clone();
         tauri::async_runtime::spawn(tunnel::supervise(host, args, move |l| tlog.line(&l)));
-        (format!("http://127.0.0.1:{a}"), format!("http://127.0.0.1:{b}"))
+        (supervisor::upstream(format!("http://127.0.0.1:{a}")), supervisor::upstream(format!("http://127.0.0.1:{b}")))
     } else {
         (
-            format!("http://127.0.0.1:{}", config.backend.orchestrator_port),
-            format!("http://127.0.0.1:{}", config.backend.gateway_port),
+            supervisor::upstream(format!("http://127.0.0.1:{}", config.backend.orchestrator_port)),
+            supervisor::upstream(format!("http://127.0.0.1:{}", config.backend.gateway_port)),
         )
     };
     let secret = frontdoor::new_launch_secret();
-    let fd = Arc::new(FrontDoor::new(
+    let fd = Arc::new(FrontDoor::with_upstreams(
         port,
         orchestrator,
         gateway,
@@ -90,7 +153,7 @@ fn prepare(data_dir: &std::path::Path) -> Start {
             Err(e) => log.line(&format!("front door socket: {e}")),
         }
     });
-    Start::FrontDoor { port, secret }
+    Start::FrontDoor { port, secret, backends }
 }
 
 fn problem_page(message: &str) -> Url {
@@ -229,6 +292,11 @@ fn tabbed<'a, R: tauri::Runtime, M: Manager<R>>(
 pub fn run() {
     let data_dir = config::data_dir();
     let start = prepare(&data_dir);
+    let backends = match &start {
+        Start::FrontDoor { backends, .. } => backends.clone(),
+        Start::Problem(_) => None,
+    };
+    let menu_backends = backends.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -238,17 +306,44 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        // "Open at Login" (#749): a LaunchAgent on macOS, off until chosen.
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .setup(move |app| {
             let handle = app.handle().clone();
+            let _ = APP.set(handle.clone());
             // The standard menu (Edit keeps copy and paste working in the web
             // view) plus "Check for Updates…" in the app menu (#756).
             let menu = tauri::menu::Menu::default(app.handle())?;
             let check = tauri::menu::MenuItemBuilder::with_id("check-updates", "Check for Updates…").build(app)?;
             if let Some(tauri::menu::MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
                 first.insert(&check, 1)?;
+                {
+                    use tauri_plugin_autostart::ManagerExt;
+                    let on = app.autolaunch().is_enabled().unwrap_or(false);
+                    let login = tauri::menu::CheckMenuItemBuilder::with_id("open-at-login", "Open at Login")
+                        .checked(on)
+                        .build(app)?;
+                    first.insert(&login, 2)?;
+                }
+                if menu_backends.is_some() {
+                    // Native backends (#749): restart them once the turns in flight end.
+                    let restart = tauri::menu::MenuItemBuilder::with_id("restart-backends", "Restart Backends").build(app)?;
+                    first.insert(&restart, 3)?;
+                }
             }
             app.set_menu(menu)?;
-            app.on_menu_event(|app, event| {
+            let restart_target = menu_backends.clone();
+            app.on_menu_event(move |app, event| {
+                if event.id() == "open-at-login" {
+                    use tauri_plugin_autostart::ManagerExt;
+                    let launcher = app.autolaunch();
+                    let _ = if launcher.is_enabled().unwrap_or(false) { launcher.disable() } else { launcher.enable() };
+                }
+                if event.id() == "restart-backends" {
+                    if let Some(h) = &restart_target {
+                        h.send(supervisor::Cmd::RestartGuarded);
+                    }
+                }
                 if event.id() == "check-updates" {
                     let text = match update::start() {
                         Ok(_) => "Clodia is updating: it will close and reopen when the new version is installed.".to_string(),
@@ -260,7 +355,7 @@ pub fn run() {
                 }
             });
             let (url, origin) = match &start {
-                Start::FrontDoor { port, secret } => {
+                Start::FrontDoor { port, secret, .. } => {
                     let origin = format!("http://127.0.0.1:{port}");
                     (Url::parse(&format!("{origin}/__clodia/launch?k={secret}"))?, Some(origin))
                 }
@@ -287,8 +382,16 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the Clodia desktop app");
+        .build(tauri::generate_context!())
+        .expect("error while building the Clodia desktop app")
+        .run(move |_app, event| {
+            // Quitting stops the native backends and the CLIs they spawned (#749).
+            if let tauri::RunEvent::Exit = event {
+                if let Some(h) = &backends {
+                    tauri::async_runtime::block_on(h.stop(std::time::Duration::from_secs(15)));
+                }
+            }
+        });
 }
 
 #[cfg(test)]

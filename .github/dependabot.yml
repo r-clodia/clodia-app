@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: uv
-    directories: ["/gateway", "/orchestrator"]
+    directories: ["/gateway", "/orchestrator", "/common"]
     schedule:
       interval: weekly
     ignore:
