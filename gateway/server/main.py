@@ -865,16 +865,17 @@ _TOPIC_TOOLS: list[Tool] = [
     ),
     Tool(
         name="topic.mail_send",
-        description=("Chiede al CORRIERE di spedire una mail da questa stanza, con la "
-                     "casella collegata al canale (`account` se ce n'è più d'una). Non "
-                     "spedisce subito: la mail entra in coda e il verbo risponde con il "
-                     "numero di pratica. Se il destinatario è già autorizzato (Destinatari "
-                     "del canale o lista globale) parte al prossimo giro del corriere; "
-                     "altrimenti nel canale si apre un'approvazione e la mail aspetta la "
-                     "decisione, fino a 24 ore. L'esito (inviata, negata, scaduta, non "
-                     "inviata) arriva nel canale come messaggio di 'posta'. Senza una "
-                     "casella collegata al canale il verbo rifiuta. Gli allegati sono "
-                     "file del topic (es. files/offerta.pdf)."),
+        description=("Chiede al CORRIERE di spedire una mail da questa stanza, con una "
+                     "casella collegata al canale che ha l'INVIO attivo (`account` se ce "
+                     "n'è più d'una; le caselle ricevono soltanto finché l'owner non ne "
+                     "attiva l'invio). Non spedisce subito: la mail entra in coda e il "
+                     "verbo risponde con il numero di pratica. Se il destinatario è un "
+                     "contatto sottoscritto del canale (o nella lista globale) parte al "
+                     "prossimo giro del corriere; altrimenti nel canale si apre "
+                     "un'approvazione e la mail aspetta la decisione, fino a 24 ore. "
+                     "L'esito (inviata, negata, scaduta, non inviata) arriva nel canale "
+                     "come messaggio di 'posta'. Senza una casella con l'invio attivo il "
+                     "verbo rifiuta. Gli allegati sono file del topic (es. files/offerta.pdf)."),
         inputSchema={"type": "object", "properties": {
             "tier": {"type": "string", "enum": ["SEAL-0", "SEAL-1", "SEAL-2", "SEAL-3", "SEAL-4"]},
             "name": {"type": "string"},
@@ -1981,27 +1982,20 @@ async def _dispatch_channel_relay_send(a: dict) -> dict:
 
 
 def _room_outbox_account(tier: str, tname: str) -> str:
-    """The mailbox the room sends from: the one it connects (#734), or one of
-    its OWN `outbox:` entries (before the migration). None or several → ask
-    for `account`."""
-    from . import egress as _eg
+    """The mailbox the room sends from: a connected one whose send opt-in is
+    on (clodia-platform#791; legacy `outbox:` entries no longer send). None or
+    several → refuse, or ask for `account`."""
     from . import room_mailboxes
-    from .tools import mail_switch
-    boxes = {str(r.get("email") or "").strip().lower(): str(r.get("account") or "")
-             for r in mail_switch.system_mailboxes()}
-    own = [boxes[u[len("outbox:"):].strip().lower()]
-           for u in _eg.scope_uris("egress", f"{tier}/{tname}")
-           if str(u).startswith("outbox:") and u[len("outbox:"):].strip().lower() in boxes]
     try:
-        own += room_mailboxes.outbox_account(tier, tname)
+        own = sorted(set(room_mailboxes.outbox_account(tier, tname)))
     except Exception:  # noqa: BLE001 — an unreadable room connects nothing
-        pass
-    own = sorted(set(own))
+        own = []
     if len(own) == 1:
         return own[0]
     if not own:
-        raise ValueError(f"il topic {tier}/{tname} non ha una casella collegata: "
-                         "chiedi all'owner di collegarne una dal 🔌 del canale")
+        raise ValueError(f"il topic {tier}/{tname} non ha una casella con l'invio attivo: "
+                         "chiedi all'owner di collegarne una dal 🔌 e di attivarne l'invio "
+                         "dal suo ✉️ (le caselle ricevono soltanto, finché l'invio è spento)")
     raise ValueError(f"il topic {tier}/{tname} ha più caselle in uscita ({', '.join(own)}): "
                      "indica quale con 'account'")
 

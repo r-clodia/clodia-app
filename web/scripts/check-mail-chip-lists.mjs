@@ -20,7 +20,15 @@ const page = readFileSync('src/routes/topics/[tier]/[name]/+page.svelte', 'utf8'
 if (!/if \(c\.popup === 'mail'\) apriComando\('mail'\);/.test(page)) fail('the ✉️ chip opens «Posta»');
 if (!/<MailListsPopup /.test(page)) fail('the popup is mounted');
 const pop = readFileSync('src/lib/components/MailListsPopup.svelte', 'utf8');
-if (!/editTopicEgressScope\(tier, name, kind === 'sender' \? 'ingress' : 'egress', action, e\.uri\)/.test(pop)) fail('add and remove on the room lists');
+// #791: ONE list of subscribed contacts, both directions: added as `mailfrom:`,
+// removed from both lists; each mailbox has its «Invio» opt-in.
+if (!/editTopicEgressScope\(tier, name, 'ingress', 'allow', e\.uri\)/.test(pop)) fail('a contact is added to the room list');
+if (!/for \(const e of contactEntries\(value\)\)[\s\S]{0,160}editTopicEgressScope\(tier, name, e\.direction, 'revoke', e\.uri\)/.test(pop)) fail('a contact is removed from both lists');
+if (!/action: 'mailbox_send', mcp: id, on/.test(pop)) fail('each mailbox has its send opt-in');
+const { contacts, contactEntries } = await import('../src/lib/mailLists.js');
+if (contacts({ ingress: ['mailfrom:a@b.it', 'mailfrom:*@acme.it'], egress: ['mailto:c@d.it', 'mailto:a@b.it'] }).join() !== '*@acme.it,a@b.it,c@d.it')
+	fail('contacts: mailfrom ∪ mailto, once each');
+if (contactEntries('*@acme.it').length !== 1 || contactEntries('a@b.it').length !== 2) fail('a domain contact lives only in mailfrom');
 if (!/\{#if canEdit\}/.test(pop)) fail('only the owner or an admin edits');
 
-console.log('✉️ chip: senders and recipients of the room, add and remove ✓');
+console.log('✉️ chip: subscribed contacts (one list), mailbox send opt-in ✓');

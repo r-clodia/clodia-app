@@ -306,8 +306,9 @@ def mcp_catalogue() -> dict[str, dict]:
             # level takes it all instead of cutting by a partial list.
             e["enumerable"] = False
         e["verbs"] = sorted(set(e["verbs"]) | vv)
-    for mid, e in _capability_entries(groups).items():
-        out.setdefault(mid, e)
+    # The Email capability is gone (clodia-platform#791): a room receives mail
+    # through the mailboxes it connects and at its own address; nothing else
+    # to authorise. `_capability_entries()` is no longer listed.
     for mid, e in _mailbox_entries().items():
         out.setdefault(mid, e)
     reg = _registry()
@@ -487,6 +488,10 @@ def _mcp_entries(meta: dict) -> dict:
                 row["verbs"] = sorted({str(v) for v in r["verbs"] if str(v).strip()})
             rows.append(row)
         entry = {"resources": rows}
+        # A mailbox's send opt-in (#791): receiving is what connecting means,
+        # sending only where the owner switched it on. Absent = off.
+        if str(mid).startswith("mailbox:") and isinstance(val, dict) and val.get("send") is True:
+            entry["send"] = True
         # Per-method overrides of this room (#779): only `ask` and `deny` are
         # stored — `allow` is what authorising the MCP already means.
         raw_v = val.get("verbs") if isinstance(val, dict) else None
@@ -660,7 +665,8 @@ def _serialise(tb: dict, mcp: dict) -> dict:
     out = {"enabled": sorted(set(tb["enabled"]))}
     if mcp:
         out["mcp"] = {m: {"resources": v["resources"],
-                          **({"verbs": v["verbs"]} if v.get("verbs") else {})}
+                          **({"verbs": v["verbs"]} if v.get("verbs") else {}),
+                          **({"send": True} if v.get("send") else {})}
                       for m, v in sorted(mcp.items())}
     return out
 
@@ -697,6 +703,25 @@ def enable_mcp(tier: str, name: str, mid: str, on: bool = True) -> dict:
         else:
             mcp.pop(mid, None)
         return {"ok": True, "mcp": sorted(mcp)}
+    return _write_mcp(tier, name, mutate)
+
+
+def set_mailbox_send(tier: str, name: str, mid: str, on: bool) -> dict:
+    """Switch the send opt-in of a connected mailbox (#791). A mailbox is
+    receive-only until the owner switches this on; switching it off leaves
+    the reception as it is."""
+    mid = str(mid or "").strip()
+    if not mid.startswith("mailbox:"):
+        raise ToolboxError(f"'{mid}' non è una casella")
+
+    def mutate(meta, mcp):
+        if mid not in mcp:
+            raise ToolboxError(f"la casella {mid[len('mailbox:'):]} non è collegata a questo canale")
+        if on:
+            mcp[mid]["send"] = True
+        else:
+            mcp[mid].pop("send", None)
+        return {"ok": True, "mcp": mid, "send": bool(on)}
     return _write_mcp(tier, name, mutate)
 
 

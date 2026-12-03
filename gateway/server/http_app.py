@@ -100,6 +100,17 @@ async def _lifespan(_app):
             LOG.warning("room mailboxes migrated: %s", {k: v for k, v in out.items() if k != "done"})
     except Exception as e:  # noqa: BLE001
         LOG.warning("room mailboxes: migration not done at boot (%s)", type(e).__name__)
+    # The rooms move to the mailbox service (#791), once: no Email capability,
+    # every mailbox receive-only. Best effort — a failure is retried next boot.
+    try:
+        from . import room_mailboxes
+        out = await asyncio.to_thread(room_mailboxes.migrate_service)
+        if out.get("done"):
+            LOG.warning("mailbox service migrated: %s",
+                        {k: (len(v) if isinstance(v, (list, dict)) else v)
+                         for k, v in out.items() if k != "done"})
+    except Exception as e:  # noqa: BLE001
+        LOG.warning("mailbox service: migration not done at boot (%s)", type(e).__name__)
     # The data catalog (#590): what exists and is not listed yet. Best effort.
     try:
         from . import data_catalog

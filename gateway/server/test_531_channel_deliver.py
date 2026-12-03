@@ -17,6 +17,15 @@ from . import egress, main as M, whitelist
 ROOM = ("SEAL-2", "preventivi")
 
 
+def _sending_accounts(tier, name, meta=None):
+    from .tools import mail_switch
+    by_addr = {str(r.get("email") or "").lower(): str(r.get("account") or "")
+               for r in mail_switch.system_mailboxes()}
+    return sorted({by_addr[u[len("outbox:"):].lower()]
+                   for u in egress.scope_uris("egress", f"{tier}/{name}")
+                   if str(u).startswith("outbox:") and u[len("outbox:"):].lower() in by_addr})
+
+
 class _Env:
     def __init__(self, test, *, allowed=("channel.deliver",), denied=(),
                  egress_scope=("mailto:cliente@x.it", "outbox:info@tomato.blue"),
@@ -51,7 +60,11 @@ class _Env:
                   patch.object(egress, "mode", lambda: "on"),
                   patch.object(egress, "_scope_of_call", lambda: f"{room[0]}/{room[1]}" if room[0] else None),
                   patch.object(M._taint, "note_verb", lambda *a, **k: None),
-                  patch.object(M._tlm, "record", lambda *a, **k: None)):
+                  patch.object(M._tlm, "record", lambda *a, **k: None),
+                  # #791: an `outbox:<addr>` of these fixtures stands for a mailbox
+                  # the room connects WITH its send opt-in on (legacy entries no
+                  # longer send by themselves).
+                  patch("server.room_mailboxes.outbox_account", _sending_accounts)):
             stack.enter_context(p)
 
     def call(self, name, args):

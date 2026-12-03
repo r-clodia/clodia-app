@@ -2752,7 +2752,7 @@ export interface Toolbox {
 	/** The MCP form (clodia-platform#620). Absent on a gateway before 2.138.0:
 	 *  the panel then falls back to the per-verb toolbox. */
 	mcp_catalogue?: Record<string, McpInfo>;
-	mcp?: Record<string, { resources: McpResource[]; verbs?: Record<string, 'ask' | 'deny'> }>;
+	mcp?: Record<string, { resources: McpResource[]; verbs?: Record<string, 'ask' | 'deny'>; send?: boolean }>;
 	/** Ignored, like `except`. */
 	except_mcp?: Record<string, Record<string, string>>;
 	/** Drive folders linked to the room: Google resources, read only here. */
@@ -2820,7 +2820,9 @@ export type McpToolAction =
 	| { action: 'enable_mcp' | 'disable_mcp'; mcp: string }
 	| { action: 'set_resource'; mcp: string; uri: string; effect: McpEffect; verbs?: string[] }
 	| { action: 'unset_resource'; mcp: string; uri: string }
-	| { action: 'set_verb'; mcp: string; verb: string; effect: McpEffect };
+	| { action: 'set_verb'; mcp: string; verb: string; effect: McpEffect }
+	/** A connected mailbox's send opt-in (#791): receive-only until on. */
+	| { action: 'mailbox_send'; mcp: string; on: boolean };
 
 export type ToolboxAction = 'enable' | 'disable';
 

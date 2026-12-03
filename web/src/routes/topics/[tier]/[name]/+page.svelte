@@ -3778,7 +3778,8 @@
 			{/key}
 		{:else if comandoAperto === 'mail'}
 			{#key `${tier}/${name}`}
-				<MailListsPopup {tier} {name} mailboxes={chips.filter((c) => c.kind === 'mail').map((c) => c.label)}
+				<MailListsPopup {tier} {name}
+					mailboxes={chips.filter((c) => c.kind === 'mail').map((c) => ({ id: c.id, label: c.label, send: !!roomBox?.mcp?.[c.id]?.send }))}
 					canEdit={isOwner || $isAdmin} on:changed={() => void loadConnectedMcp()} />
 			{/key}
 		{:else if comandoAperto === 'file'}{@render corpo_file()}

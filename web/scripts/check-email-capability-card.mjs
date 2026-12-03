@@ -16,6 +16,13 @@
  *   «Regole avanzate» sits under `{#if !isCapabilityOnly(m)}`;
  * - keep the Email lists (Mittenti, Destinatari) in the card.
  *
+ * Since clodia-platform#791 (owner, 3 Dec 2026) there is no Email capability:
+ * the capabilities with no agent verb are the connected MAILBOXES (the
+ * mailbox service). The rules above hold for them; the Email-only ones become:
+ * - a mailbox card shows its service (`MailListsPopup` with its «Invio»
+ *   opt-in), not the old courier hint;
+ * - the subscribed contacts are ONE list, shown once below the cards.
+ *
  * Checked on the TEXT of the files.
  */
 import { leggiSorgente } from './lib/sorgente.mjs';
@@ -47,14 +54,14 @@ if (panel) {
 	const authorisedDecl = panel.slice(panel.indexOf('$: authorised ='), panel.indexOf('$: authorised =') + 200);
 	noFilter(authorisedDecl, 'TopicToolsPanel.authorised');
 	if (!panel.includes('{mcpVerbsLabel(m)}')) guasti.push('TopicToolsPanel: la card deve usare mcpVerbsLabel');
-	if (!panel.includes('Autorizza il corriere a consegnare in questo canale la posta'))
-		guasti.push('TopicToolsPanel: la card Email deve dire che autorizza il corriere, non gli agenti');
+	if (panel.includes('Autorizza il corriere a consegnare in questo canale la posta'))
+		guasti.push('TopicToolsPanel: la card della capacità Email è tornata (#791: non esiste più)');
+	if (!/\{#if id\.startsWith\('mailbox:'\)\}[\s\S]{0,400}<MailListsPopup \{tier\} \{name\} contactsShown=\{false\}/.test(panel))
+		guasti.push('TopicToolsPanel: la card di una casella deve mostrare il suo servizio (Invio) senza ripetere i contatti');
 	if (!/\{#if !isCapabilityOnly\(m\)\}\s*<details class="advanced">\s*<summary>Regole avanzate/.test(panel))
 		guasti.push('TopicToolsPanel: «Regole avanzate» non va offerto su una capacità senza verbi');
-	// The list definitions live in roomLists.js since #779; the panel uses them.
-	const lists = leggiSorgente('src/lib/roomLists.js', guasti) ?? '';
-	if (!/email:\s*\[[\s\S]*?title: 'Mittenti'[\s\S]*?title: 'Destinatari'/.test(lists) || !/ROOM_LISTS/.test(panel))
-		guasti.push('TopicToolsPanel: la card Email deve tenere le liste Mittenti e Destinatari');
+	if ((panel.match(/<MailListsPopup /g) || []).length !== 2)
+		guasti.push('TopicToolsPanel: i contatti sottoscritti si mostrano UNA volta, sotto le card (#791)');
 }
 if (picker) {
 	noFilter(picker, 'McpPicker');
@@ -69,4 +76,4 @@ if (guasti.length) {
 	console.error('check-email-capability-card: ' + guasti.length + ' guasti\n  - ' + guasti.join('\n  - '));
 	process.exit(1);
 }
-console.log('check-email-capability-card: ok');
+console.log('check-email-capability-card: capacità senza verbi = caselle, servizio con Invio, contatti una volta ✓');
