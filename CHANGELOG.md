@@ -3,6 +3,10 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.7 · 2026-12-03
+
+- **The Email chip opens the room's senders and recipients** (clodia-platform#790). A room with no connected mailbox has only the room-wide Email capability. Its chip opened «Connetti»; now it opens the same mail lists as the ✉️ mailbox chips, with the same icon.
+
 ## 0.8.6 · 2026-12-02
 
 - **base-pack now updates from clodia-app** (clodia-platform#789). Its upstream was still clodia-logic (7.54.0), so on terra Update found nothing newer and the Segretario stayed on opencode, now quarantined, with no provider.

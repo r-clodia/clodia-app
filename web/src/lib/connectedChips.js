@@ -20,6 +20,10 @@
  */
 export function chipPopup(kind, id, entry) {
 	if (kind === 'mail') return 'mail';
+	// The room-wide Email capability (no mailbox connected): its chip opens the
+	// room's senders and recipients too, not «Connetti» (owner, 3 Dec 2026,
+	// clodia-platform#790).
+	if (kind === 'mcp' && id === 'email') return 'mail';
 	if (kind !== 'mcp') return 'connect';
 	if (id === 'web') return 'web';
 	if (id === 'google') return 'drive';
@@ -90,7 +94,8 @@ export function connectedChips(box, imports, catalog, ownIndex = '', ownName = '
 		if (withMailboxes && id === 'email') continue;
 		const label = (cat[id] && cat[id].label) || (isMailboxKey(id) ? id.slice('mailbox:'.length) : id);
 		const kind = isMailboxKey(id) ? 'mail' : 'mcp';
-		out.push({ kind, id, label, title: `${KIND[kind]} · ${label}`, icon: ICON[kind],
+		out.push({ kind, id, label, title: `${KIND[kind]} · ${label}`,
+			icon: id === 'email' ? ICON.mail : ICON[kind],
 			popup: chipPopup(kind, id, cat[id]) });
 	}
 	/** @type {Chip[]} */
