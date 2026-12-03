@@ -3,7 +3,9 @@
 A room connects one or more of the instance's mailboxes the way it connects
 an MCP: `meta.tools.mcp["mailbox:<account>"]`, through the room's 🔌 and the
 usual `enable_mcp`. A connected mailbox is one the courier reads for the
-room's declared senders and one the room may send with. The room's own
+room's subscribed contacts (the mailbox service, clodia-platform#791). The
+room sends with it only after the owner switches its send opt-in on
+(`send: true`): receive-only by default. The room's own
 address on the colony mailbox (`local+CODE@`, #583) is not a connection: it
 is always on and is not listed here.
 
@@ -65,8 +67,9 @@ def _read_meta(tier: str, name: str) -> dict:
 
 def scope_allows(direction: str, address: str, scope: str | None) -> bool:
     """Does the room `scope` connect the mailbox at `address`? A send-only
-    mailbox is never read. False outside a room or for a room that cannot
-    be read."""
+    mailbox is never read, and a mailbox sends (`outbox`) only with its send
+    opt-in on (#791). False outside a room or for a room that cannot be
+    read."""
     addr = (address or "").strip().lower()
     tier, _, name = str(scope or "").partition("/")
     if not (addr and tier and name):
@@ -75,16 +78,28 @@ def scope_allows(direction: str, address: str, scope: str | None) -> bool:
         meta = _read_meta(tier, name)
     except Exception:  # noqa: BLE001
         return False
-    for box in room_mailboxes(meta).values():
-        if box["email"] == addr and not (direction == "inbox" and box["send_only"]):
-            return True
+    for acct, box in room_mailboxes(meta).items():
+        if box["email"] != addr:
+            continue
+        if direction == "inbox" and box["send_only"]:
+            continue
+        if direction == "outbox" and not send_enabled(meta, acct):
+            continue
+        return True
     return False
 
 
+def send_enabled(meta: dict, account: str) -> bool:
+    """Did the owner switch on sending for this connected mailbox (#791)?"""
+    from .room_tools import _mcp_entries
+    return bool((_mcp_entries(meta).get(key(account)) or {}).get("send"))
+
+
 def outbox_account(tier: str, name: str, meta: dict | None = None) -> list[str]:
-    """The accounts the room may send with: its connected mailboxes."""
+    """The accounts the room may send with: its connected mailboxes whose send
+    opt-in is on (#791)."""
     meta = _read_meta(tier, name) if meta is None else meta
-    return sorted(room_mailboxes(meta))
+    return sorted(a for a in room_mailboxes(meta) if send_enabled(meta, a))
 
 
 def reading_rooms() -> list[tuple[str, str, str, str]]:
@@ -128,6 +143,69 @@ def forget(account: str) -> list[str]:
                 LOG.warning("room mailboxes: %s not disconnected from %s/%s (%s)",
                             account, tier, name, type(e).__name__)
     return changed
+
+
+# ── the mailbox service (once, clodia-platform#791) ───────────────────────
+
+#: Config key recording that the rooms moved to the mailbox service (#791).
+SERVICE_MIGRATED_KEY = "mail_service_migrated"
+
+
+def migrate_service(*, dry_run: bool = False) -> dict:
+    """Move every room to the mailbox service (#791), once:
+    - the Email capability leaves `meta.tools.mcp` (receiving is what a
+      connected mailbox means; the room's own address is always on);
+    - every connected mailbox is receive-only (`send` dropped): the owner
+      decided sending is switched back on per mailbox;
+    - the room's legacy `outbox:` entries go (they sent without an opt-in).
+    The contacts are not moved: the room's `mailfrom:` and `mailto:` entries
+    together are its subscribed contacts, in both directions. Reports counts
+    and room names, never content."""
+    from . import egress, main, room_tools, whitelist
+    if whitelist.CONFIG.get(SERVICE_MIGRATED_KEY) and not dry_run:
+        return {"done": False, "reason": "already migrated"}
+    svc = main._topics()
+    email_ids = room_tools.email_mcp_ids()
+    report = {"email_removed": [], "send_off": {}, "outbox_removed": {}, "failed": {}}
+    for tier, name in svc._meta_refs():
+        scope = f"{tier}/{name}"
+        try:
+            meta, _ = svc._read_meta(tier, name)
+        except Exception:  # noqa: BLE001
+            continue
+        entries = room_tools._mcp_entries(meta)
+        drop = sorted(m for m in entries if m in email_ids)
+        off = sorted(m for m, v in entries.items() if m.startswith(PREFIX) and v.get("send"))
+        if (drop or off) and not dry_run:
+            def mutate(_meta, mcp, drop=drop, off=off):
+                for m in drop:
+                    mcp.pop(m, None)
+                for m in off:
+                    mcp.get(m, {}).pop("send", None)
+            try:
+                room_tools._write_mcp(tier, name, mutate)
+            except Exception as e:  # noqa: BLE001 — this room is retried next boot
+                report["failed"][scope] = type(e).__name__
+                continue
+        if drop:
+            report["email_removed"].append(scope)
+        if off:
+            report["send_off"][scope] = [m[len(PREFIX):] for m in off]
+        outbox = [u for u in egress.scope_uris("egress", scope) if str(u).startswith("outbox:")]
+        if outbox:
+            report["outbox_removed"][scope] = len(outbox)
+            if not dry_run:
+                for u in outbox:
+                    egress.scope_revoke("egress", scope, u)
+    if dry_run:
+        return {"done": False, "plan": report}
+    if not report["failed"]:
+        from datetime import datetime, timezone
+        whitelist.CONFIG[SERVICE_MIGRATED_KEY] = datetime.now(timezone.utc).isoformat()
+    whitelist.save_config()
+    LOG.info("mailbox service: migration %s", {k: (len(v) if isinstance(v, (list, dict)) else v)
+                                               for k, v in report.items()})
+    return {"done": True, **report}
 
 
 # ── the migration of the list entries (once) ──────────────────────────────

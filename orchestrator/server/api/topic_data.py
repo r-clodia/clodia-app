@@ -228,7 +228,7 @@ async def global_rule_remove(rule_id: str, request: Request) -> dict:
 #: gateway validates every argument; this list only keeps unknown actions off
 #: its door.
 _ROOM_TOOL_ACTIONS = ("enable", "disable", "enable_mcp", "disable_mcp",
-                      "set_resource", "unset_resource", "set_verb")
+                      "set_resource", "unset_resource", "set_verb", "mailbox_send")
 
 
 @router.get("/clodia/channels/{tier}/{name}/tools")

@@ -53,11 +53,17 @@ class Decisions(_Rooms):
         RT.enable_mcp("SEAL-1", "blog", "mailbox:studio")
         RT.enable_mcp("SEAL-1", "blog", "mailbox:alias")
         self.assertTrue(RM.scope_allows("inbox", "studio@x.it", "SEAL-1/blog"))
+        # #791: connected = receive-only; it sends once its opt-in is on.
+        self.assertFalse(RM.scope_allows("outbox", "Studio@x.it", "SEAL-1/blog"))
+        RT.set_mailbox_send("SEAL-1", "blog", "mailbox:studio", True)
         self.assertTrue(RM.scope_allows("outbox", "Studio@x.it", "SEAL-1/blog"))
         self.assertFalse(RM.scope_allows("inbox", "info@x.it", "SEAL-1/blog"))
         self.assertFalse(RM.scope_allows("inbox", "studio@x.it", "SEAL-1/other"))
         # A send-only mailbox is never read.
         self.assertFalse(RM.scope_allows("inbox", "alias@x.it", "SEAL-1/blog"))
+        # #791: a send-only mailbox sends with its opt-in on, like any other.
+        self.assertFalse(RM.scope_allows("outbox", "alias@x.it", "SEAL-1/blog"))
+        RT.set_mailbox_send("SEAL-1", "blog", "mailbox:alias", True)
         self.assertTrue(RM.scope_allows("outbox", "alias@x.it", "SEAL-1/blog"))
 
     def test_the_gateway_check_counts_the_connection(self):
@@ -89,11 +95,16 @@ class Decisions(_Rooms):
 
     def test_the_room_sends_with_its_one_connected_mailbox(self):
         RT.enable_mcp("SEAL-1", "blog", "mailbox:studio")
+        # #791: connected = receive-only until its send opt-in is on.
+        with self.assertRaisesRegex(ValueError, "invio attivo"):
+            main._room_outbox_account("SEAL-1", "blog")
+        RT.set_mailbox_send("SEAL-1", "blog", "mailbox:studio", True)
         self.assertEqual(main._room_outbox_account("SEAL-1", "blog"), "studio")
         RT.enable_mcp("SEAL-1", "blog", "mailbox:info")
+        RT.set_mailbox_send("SEAL-1", "blog", "mailbox:info", True)
         with self.assertRaisesRegex(ValueError, "più caselle"):
             main._room_outbox_account("SEAL-1", "blog")
-        with self.assertRaisesRegex(ValueError, "collegata"):
+        with self.assertRaisesRegex(ValueError, "invio attivo"):
             main._room_outbox_account("SEAL-1", "other")
 
     def test_removing_a_mailbox_disconnects_it_everywhere(self):
@@ -163,4 +174,6 @@ class Migration(_Rooms):
                  egress.mailbox_allowed("outbox", "studio@x.it", "SEAL-1/blog"),
                  egress.mailbox_allowed("inbox", "info@x.it", "SEAL-1/blog"))
         self.assertEqual(before, (True, True, False))
-        self.assertEqual(after, before)
+        # #791: what was an `outbox:` entry becomes a receive-only connection;
+        # sending waits for the owner's opt-in (owner: «si spegne ovunque»).
+        self.assertEqual(after, (True, False, False))

@@ -725,6 +725,10 @@ async def topic_tools_route(request: Request):
                 str(body.get("uri") or ""),
                 str(body.get("effect") or "") if action == "set_resource" else None, vs)
 
+        elif action == "mailbox_send":
+            out = await asyncio.to_thread(
+                room_tools.set_mailbox_send, tier, name, str(body.get("mcp") or ""),
+                bool(body.get("on")))
         elif action == "set_verb":
             eff = body.get("effect")
             out = await asyncio.to_thread(

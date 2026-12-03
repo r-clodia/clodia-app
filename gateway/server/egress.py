@@ -375,6 +375,15 @@ def room_sender_rules(scope: str | None, with_global: bool = False) -> list[str]
     def _mailfrom(uris):
         return [u for u in uris if str(u).strip().lower().startswith("mailfrom:")]
     own = _mailfrom(scope_uris("ingress", scope))
+    # The room's subscribed contacts are ONE list in both directions
+    # (clodia-platform#791): an address the room may write to (`mailto:`,
+    # e.g. approved through a gate) is a sender it hears from too.
+    for u in scope_uris("egress", scope):
+        s = str(u).strip()
+        if s.lower().startswith("mailto:"):
+            m = "mailfrom:" + s[len("mailto:"):].strip()
+            if m.lower() not in {x.lower() for x in own}:
+                own.append(m)
     if not with_global or not scope or ingress_strict(scope):
         return own
     return own + [u for u in _mailfrom(source_uris()) if u not in own]

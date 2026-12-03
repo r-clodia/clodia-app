@@ -101,12 +101,16 @@ class RoutesTests(unittest.TestCase):
         with patch.object(whitelist, "CONFIG", _cfg(own=["mailfrom:a@b.it", "mailfrom:c@d.it",
                                                           "https://x.it/"])), \
                 patch("server.tools.mail_switch.system_mailboxes", return_value=boxes), \
-                patch.object(C, "_topic_exists", lambda t, n: True):
+                patch.object(C, "_topic_exists", lambda t, n: True), \
+                patch("server.room_mailboxes.reading_rooms",
+                      lambda: [("SEAL-2", "preventivi", "info", "info@tomato.blue")]):
             out = C.rooms()
         self.assertEqual(out[0]["senders"], 2)
         with patch.object(whitelist, "CONFIG", _cfg(own=["mailfrom:a@b.it"])), \
                 patch("server.tools.mail_switch.system_mailboxes", return_value=boxes), \
-                patch.object(C, "_topic_exists", lambda t, n: True):
+                patch.object(C, "_topic_exists", lambda t, n: True), \
+                patch("server.room_mailboxes.reading_rooms",
+                      lambda: [("SEAL-2", "preventivi", "info", "info@tomato.blue")]):
             altra = C.rooms()
         self.assertNotEqual(out[0]["senders_sig"], altra[0]["senders_sig"])
 

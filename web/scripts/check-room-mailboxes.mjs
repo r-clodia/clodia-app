@@ -16,7 +16,9 @@ const mail = chips.filter((c) => c.kind === 'mail');
 if (mail.map((c) => c.label).join() !== 'info,studio@x.it') fail('one ✉️ chip per connected mailbox, named by its address (or account)');
 if (!mail.every((c) => c.icon === '✉️')) fail('the mailbox icon');
 if (chips.some((c) => c.id === 'email')) fail('with mailboxes connected, no Email chip');
-if (!connectedChips({ mcp: { email: {} } }, []).some((c) => c.id === 'email')) fail('without mailboxes the Email chip stays');
+// #791: the Email capability is gone; a room still carrying the key before its
+// migration shows no chip for it.
+if (connectedChips({ mcp: { email: {} } }, []).some((c) => c.id === 'email')) fail('no Email chip at all (#791)');
 if (!isMailboxKey('mailbox:x') || isMailboxKey('email')) fail('mailbox keys');
 
 const popup = readFileSync('src/lib/components/ConnectPopup.svelte', 'utf8');

@@ -1,34 +1,41 @@
 <script lang="ts">
 	/**
-	 * The ✉️ chip's popup (owner, 29 Nov 2026): who the room listens to by mail
-	 * and who it may write to, with add and remove. The lists are the room's
-	 * own (`mailfrom:` in, `mailto:` out); the global recipients are shown
-	 * read-only. Changing them is the room owner's (or an admin's): the route
-	 * checks it, the page only hides the buttons.
+	 * The room's mail, as the mailbox service sees it (clodia-platform#791):
+	 * - the connected mailboxes: each receives the contacts' mail, and sends
+	 *   only with its «Invio» switched on (off by default);
+	 * - the subscribed contacts: ONE list for both directions, kept as the
+	 *   room's `mailfrom:` (and legacy `mailto:`) entries.
+	 * The topic mailbox (the room's address) receives from anyone and needs no
+	 * setting. Opened from a ✉️ chip, and shown in the mailbox cards of
+	 * Strumenti (`contactsShown` false there: the list is shown once).
+	 * Changing anything is the room owner's (or an admin's): the routes check
+	 * it, the page only hides the controls.
 	 */
 	import { createEventDispatcher, onMount } from 'svelte';
-	import { apiErrorDetail, editTopicEgressScope, getEgressWhitelist, getTopicEgressScope } from '$lib/api/client';
-	import { entryUri, globalRecipients, mailLists } from '$lib/mailLists.js';
+	import { apiErrorDetail, editTopicEgressScope, getEgressWhitelist, getTopicEgressScope,
+		setChannelMcp } from '$lib/api/client';
+	import { contactEntries, contacts, entryUri, globalRecipients } from '$lib/mailLists.js';
 	import { toastError, toastSuccess } from '$lib/stores/toasts';
 
 	export let tier: string;
 	export let name: string;
-	/** The mailboxes the room connects, by address (from the chips). */
-	export let mailboxes: string[] = [];
+	/** The room's connected mailboxes: key, address, send opt-in. */
+	export let mailboxes: { id: string; label: string; send: boolean }[] = [];
+	/** Show the subscribed contacts (false in a Strumenti mailbox card). */
+	export let contactsShown = true;
 	export let canEdit = false;
 
 	const dispatch = createEventDispatcher<{ changed: void }>();
-	let senders: string[] = [];
-	let recipients: string[] = [];
+	let lista: string[] = [];
 	let globali: string[] = [];
 	let err = '';
 	let busy = '';
-	let nuovoMittente = '';
-	let nuovoDestinatario = '';
+	let nuovo = '';
 
 	async function load() {
+		if (!contactsShown) return;
 		try {
-			({ senders, recipients } = mailLists(await getTopicEgressScope(tier, name)));
+			lista = contacts(await getTopicEgressScope(tier, name));
 			err = '';
 		} catch (e) {
 			err = apiErrorDetail(e);
@@ -36,23 +43,55 @@
 		try {
 			globali = globalRecipients((await getEgressWhitelist()).egress_allow);
 		} catch {
-			globali = [];        // not readable for this person: the room's lists suffice
+			globali = [];        // not readable for this person: the room's list suffices
 		}
 	}
 	onMount(() => void load());
 
-	async function edit(kind: 'sender' | 'recipient', action: 'allow' | 'revoke', raw: string) {
-		const e = entryUri(kind, raw);
-		if ('error' in e) { toastError('Voce non valida', e.error); return; }
+	async function add() {
+		const e = entryUri('sender', nuovo);
+		if ('error' in e) { toastError('Contatto non valido', e.error); return; }
 		busy = e.uri;
 		try {
-			await editTopicEgressScope(tier, name, kind === 'sender' ? 'ingress' : 'egress', action, e.uri);
-			toastSuccess(action === 'allow' ? `Aggiunto: ${e.uri.split(':')[1]}` : `Tolto: ${e.uri.split(':')[1]}`);
-			if (kind === 'sender') nuovoMittente = ''; else nuovoDestinatario = '';
+			await editTopicEgressScope(tier, name, 'ingress', 'allow', e.uri);
+			toastSuccess(`Contatto aggiunto: ${e.uri.slice('mailfrom:'.length)}`);
+			nuovo = '';
 			await load();
 			dispatch('changed');
 		} catch (x) {
-			toastError('Modifica non riuscita', apiErrorDetail(x));
+			toastError('Contatto non aggiunto', apiErrorDetail(x));
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function remove(value: string) {
+		busy = value;
+		try {
+			for (const e of contactEntries(value)) {
+				try {
+					await editTopicEgressScope(tier, name, e.direction, 'revoke', e.uri);
+				} catch {
+					// not written in that list: nothing to remove there
+				}
+			}
+			toastSuccess(`Contatto tolto: ${value}`);
+			await load();
+			dispatch('changed');
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function setSend(id: string, on: boolean) {
+		busy = id;
+		try {
+			await setChannelMcp(tier, name, { action: 'mailbox_send', mcp: id, on });
+			mailboxes = mailboxes.map((m) => (m.id === id ? { ...m, send: on } : m));
+			toastSuccess(on ? 'Invio attivato' : 'Invio disattivato: la casella riceve soltanto');
+			dispatch('changed');
+		} catch (x) {
+			toastError('Invio non modificato', apiErrorDetail(x));
 		} finally {
 			busy = '';
 		}
@@ -61,50 +100,56 @@
 
 <div class="mail-lists">
 	{#if mailboxes.length}
-		<p class="note">Caselle collegate: <b>{mailboxes.join(', ')}</b>. La casella del canale (indirizzo+CODICE) riceve da chiunque.</p>
+		<section>
+			{#if contactsShown}<h3>Caselle collegate</h3>{/if}
+			<ul>
+				{#each mailboxes as m (m.id)}
+					<li>
+						<span><b>{m.label}</b> <span class="note">· riceve dai contatti{m.send ? ' · invia' : ''}</span></span>
+						{#if canEdit}
+							<label class="switch-row" title="Spento: la casella riceve soltanto. Acceso: il canale può anche spedire con questa casella.">
+								<input type="checkbox" checked={m.send} disabled={busy !== ''}
+									on:change={(e) => void setSend(m.id, e.currentTarget.checked)} />
+								Invio
+							</label>
+						{:else}
+							<span class="note">{m.send ? 'invio attivo' : 'solo ricezione'}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
-	{#if err}<p class="note err">{err}</p>{/if}
+	{#if contactsShown}
+		<p class="note">La casella del topic (indirizzo+CODICE, 📭) riceve sempre, da chiunque.</p>
+		{#if err}<p class="note err">{err}</p>{/if}
 
-	<section>
-		<h3>Mittenti in ascolto</h3>
-		<p class="note">Il corriere consegna nel canale la posta di questi mittenti, dalle caselle collegate.</p>
-		<ul>
-			{#each senders as s (s)}
-				<li><span>{s}</span>
-					{#if canEdit}<button type="button" class="x" disabled={busy !== ''} title="Togli" on:click={() => edit('sender', 'revoke', s)}>✕</button>{/if}</li>
-			{:else}
-				<li class="empty">nessuno</li>
-			{/each}
-		</ul>
-		{#if canEdit}
-			<form on:submit|preventDefault={() => edit('sender', 'allow', nuovoMittente)}>
-				<input type="text" bind:value={nuovoMittente} placeholder="nome@dominio.it oppure *@dominio.it" aria-label="Nuovo mittente" />
-				<button type="submit" disabled={busy !== '' || !nuovoMittente.trim()}>Aggiungi</button>
-			</form>
-		{/if}
-	</section>
-
-	<section>
-		<h3>Destinatari autorizzati</h3>
-		<p class="note">Il corriere spedisce a questi indirizzi senza chiedere; per gli altri si apre l'approvazione nel canale.</p>
-		<ul>
-			{#each recipients as r (r)}
-				<li><span>{r}</span>
-					{#if canEdit}<button type="button" class="x" disabled={busy !== ''} title="Togli" on:click={() => edit('recipient', 'revoke', r)}>✕</button>{/if}</li>
-			{:else}
-				<li class="empty">nessuno in questo canale</li>
-			{/each}
-		</ul>
-		{#if canEdit}
-			<form on:submit|preventDefault={() => edit('recipient', 'allow', nuovoDestinatario)}>
-				<input type="text" bind:value={nuovoDestinatario} placeholder="nome@dominio.it" aria-label="Nuovo destinatario" />
-				<button type="submit" disabled={busy !== '' || !nuovoDestinatario.trim()}>Aggiungi</button>
-			</form>
-		{/if}
-		{#if globali.length}
-			<p class="note">Autorizzati in tutti i canali (lista globale): {globali.join(', ')}</p>
-		{/if}
-	</section>
+		<section>
+			<h3>Contatti sottoscritti</h3>
+			<p class="note">
+				Il corriere scarica nella cartella posta del topic le mail di questi contatti, dalle caselle
+				collegate; una casella con l'invio attivo scrive loro senza chiedere (agli altri indirizzi
+				si apre l'approvazione). Un dominio intero (*@dominio.it) vale solo in ricezione.
+			</p>
+			<ul>
+				{#each lista as c (c)}
+					<li><span>{c}</span>
+						{#if canEdit}<button type="button" class="x" disabled={busy !== ''} title="Togli" on:click={() => remove(c)}>✕</button>{/if}</li>
+				{:else}
+					<li class="empty">nessuno</li>
+				{/each}
+			</ul>
+			{#if canEdit}
+				<form on:submit|preventDefault={add}>
+					<input type="text" bind:value={nuovo} placeholder="nome@dominio.it oppure *@dominio.it" aria-label="Nuovo contatto" />
+					<button type="submit" disabled={busy !== '' || !nuovo.trim()}>Aggiungi</button>
+				</form>
+			{/if}
+			{#if globali.length}
+				<p class="note">Destinatari autorizzati in tutti i canali (lista globale): {globali.join(', ')}</p>
+			{/if}
+		</section>
+	{/if}
 </div>
 
 <style>
@@ -116,6 +161,7 @@
 	li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-bottom: 1px solid var(--border); font-size: 13px; }
 	li.empty { color: var(--fg-muted); font-style: italic; }
 	.x { background: transparent; border: 0; cursor: pointer; color: var(--fg-muted); }
+	.switch-row { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 	form { display: flex; gap: 6px; }
-	input { flex: 1; font: inherit; font-size: 13px; padding: 4px 8px; }
+	input[type='text'] { flex: 1; font: inherit; font-size: 13px; padding: 4px 8px; }
 </style>

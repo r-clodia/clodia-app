@@ -30,14 +30,12 @@ class RoomsTests(unittest.TestCase):
                 patch.object(C, "_topic_exists", lambda t, n: f"{t}/{n}" in topics):
             return C.rooms()
 
-    def test_a_room_with_its_own_inbox_entry(self):
+    def test_an_inbox_entry_makes_no_row_since_791(self):
+        """#791: a mailbox reaches a room only by being connected; a room's
+        legacy `inbox:` entry no longer makes a courier row."""
         out = self._rooms({"scope_source_allow": {
             "SEAL-2/preventivi": ["inbox:info@tomato.blue", "mailfrom:a@b.it"]}})
-        sig = out[0].pop("senders_sig") if out else ""
-        self.assertEqual(len(sig), 16)
-        self.assertEqual(out, [{"tier": "SEAL-2", "name": "preventivi", "account": "info",
-                                "address": "info@tomato.blue", "strict": False,
-                                "senders": 1}])
+        self.assertEqual(out, [])
 
     def test_global_entries_send_only_boxes_and_missing_topics_are_not_rooms(self):
         out = self._rooms({"source_allow": ["inbox:info@tomato.blue"],
@@ -45,32 +43,6 @@ class RoomsTests(unittest.TestCase):
                                "SEAL-1/altro": ["inbox:team@x.it"],
                                "SEAL-1/sparito": ["inbox:info@tomato.blue"]}})
         self.assertEqual(out, [])
-
-
-class EmailAuthorisedTests(unittest.TestCase):
-    """A·V·R·Q (owner, 27 Oct 2026): mail enters a room only where the room
-    authorised the Email MCP."""
-
-    def _rooms(self, mode, tools):
-        from . import main
-        cfg = {"authz_mode": mode, "scope_source_allow": {
-            "SEAL-2/preventivi": ["inbox:info@tomato.blue", "mailfrom:a@b.it"]}}
-        svc = type("S", (), {"_read_meta": lambda self, t, n: ({"tools": tools}, 1)})()
-        with patch.object(whitelist, "CONFIG", cfg), \
-                patch("server.tools.mail_switch.system_mailboxes", return_value=BOXES), \
-                patch.object(C, "_topic_exists", lambda t, n: True), \
-                patch.object(main, "_topics", lambda: svc):
-            return C.rooms()
-
-    def test_no_email_no_mail_under_enforce(self):
-        # The room's stored authorisation decides, not its toolbox: since #683
-        # the toolbox never holds `email.*` (clodia-platform#696).
-        self.assertEqual(self._rooms("enforce", {"mcp": {"github": {"resources": []}}}), [])
-        self.assertEqual(len(self._rooms("enforce", {"mcp": {"email": {"resources": []}}})), 1)
-        self.assertEqual(len(self._rooms("enforce", {"enabled": ["email.*"]})), 1)
-
-    def test_without_enforce_as_before(self):
-        self.assertEqual(len(self._rooms("shadow", {})), 1)
 
 
 class InRoomTests(unittest.TestCase):

@@ -137,8 +137,11 @@ class ColonyRoomsTests(unittest.TestCase):
         self.assertEqual([r.get("tag") for r in out], ["DJ56K"])
 
     def test_another_linked_mailbox_keeps_its_row(self):
-        out = self._rooms({"SEAL-2/titulon": ["inbox:studio@x.it", "mailfrom:a@b.it"]},
-                          {"DJ56K": ("SEAL-2", "titulon")})
+        # #791: a mailbox reaches a room by being CONNECTED, not by an `inbox:` entry.
+        with patch("server.room_mailboxes.reading_rooms",
+                   lambda: [("SEAL-2", "titulon", "studio", "studio@x.it")]):
+            out = self._rooms({"SEAL-2/titulon": ["mailfrom:a@b.it"]},
+                              {"DJ56K": ("SEAL-2", "titulon")})
         self.assertEqual(sorted((r.get("tag") or "", r["address"]) for r in out),
                          [("", "studio@x.it"), ("DJ56K", "devnullboxx@gmail.com")])
 
