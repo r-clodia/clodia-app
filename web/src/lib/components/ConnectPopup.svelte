@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	/**
 	 * «Connetti» (clodia-platform#709, owner 21 Nov 2026): one list to connect
 	 * and disconnect a room's MCPs and the data imported into its topic. It
@@ -121,9 +122,9 @@
 
 	async function toggle(r: Row) {
 		if (!canEdit || busy) return;
-		if (r.connected && !confirm(`Scollegare ${r.label}?`
+		if (r.connected && !(await askConfirm(`Scollegare ${r.label}?`
 			+ (r.kind === 'mcp' ? ' Le sue risorse nella stanza vengono rimosse.'
-				: r.kind === 'mail' ? ' Il corriere smette di leggerla per questo canale e non si spedisce più da qui.' : ''))) return;
+				: r.kind === 'mail' ? ' Il corriere smette di leggerla per questo canale e non si spedisce più da qui.' : '')))) return;
 		busy = `${r.kind}:${r.id}`;
 		try {
 			if (r.kind === 'mcp' || r.kind === 'mail') {

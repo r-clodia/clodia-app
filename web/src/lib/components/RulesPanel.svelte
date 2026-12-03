@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	/**
 	 * The explicit A·V·R·Q rules of a room — or of the instance — with an Ⓧ to
 	 * remove one (clodia-platform#693). The rules a gate wrote say so (origin,
@@ -52,7 +53,7 @@
 	async function remove(r: AuthzRule) {
 		if (busy) return;
 		const bersagli = r.rule.map((c) => c.match).join(', ');
-		if (!confirm(`Togliere la regola «${r.agent} · ${r.verb} · ${bersagli}»?`)) return;
+		if (!(await askConfirm(`Togliere la regola «${r.agent} · ${r.verb} · ${bersagli}»?`))) return;
 		busy = r.id;
 		try {
 			if (global) await removeGlobalRule(r.id);

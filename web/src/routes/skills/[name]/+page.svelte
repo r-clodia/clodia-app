@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { ApiError, getSkill, deleteSkill } from '$lib/api/client';
@@ -44,7 +45,7 @@
 	let actionError = '';
 
 	async function removeSkill() {
-		if (!confirm(`Eliminare la skill "${name}"? L'azione non è reversibile.`)) return;
+		if (!(await askConfirm(`Eliminare la skill "${name}"? L'azione non è reversibile.`))) return;
 		deleting = true;
 		actionError = '';
 		try {
