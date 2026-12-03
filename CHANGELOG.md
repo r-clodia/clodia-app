@@ -3,6 +3,24 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.9.0 · 2026-12-03
+
+- **Mailbox service and topic mailbox; the Email capability is gone** (clodia-platform#791, owner's model).
+  - **Topic mailbox** (the room's address, 📭): always receiving, from anyone. Unchanged.
+  - **Mailbox service:** a connected mailbox (`mailbox:<account>`) is read by the courier for the room's subscribed contacts, and the mail lands in the topic as before (`local/mailbox/`, attachments in `files/`). It is **receive-only**: it sends only after its «Invio» opt-in is switched on (`send: true`, action `mailbox_send`).
+  - **Subscribed contacts:** one list per room, in both directions (the room's `mailfrom:` and `mailto:` entries together).
+    - A contact may be written to without asking; any other address opens the approval.
+    - A domain contact (`*@dominio.it`) only receives.
+  - **Courier:** reads only the connected mailboxes and the room's own address. Global mailboxes no longer deliver to rooms, and legacy `inbox:` entries no longer make rows.
+  - **Migration at the gateway's first boot (once):**
+    - `email` leaves every room;
+    - every mailbox becomes receive-only, so sending has to be switched back on where needed;
+    - legacy `outbox:` entries are removed.
+  - **Web:**
+    - the ✉️ popup shows the connected mailboxes, each with its «Invio» switch, and the «Contatti sottoscritti» list;
+    - in Strumenti, each mailbox card shows its switch and the contacts appear once;
+    - there is no Email card or chip.
+
 ## 0.8.7 · 2026-12-03
 
 - **The Email chip opens the room's senders and recipients** (clodia-platform#790). A room with no connected mailbox has only the room-wide Email capability. Its chip opened «Connetti»; now it opens the same mail lists as the ✉️ mailbox chips, with the same icon.

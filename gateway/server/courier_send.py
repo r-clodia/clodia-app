@@ -5,14 +5,16 @@ An agent in a room asks for a mail to be sent (`topic.mail_send`, or
 agent's turn: the message enters the courier's queue on the agent-server and
 the verb returns at once with its number.
 
-- A recipient already in the room's «Destinatari» or in the global list is
-  `queued`: the courier sends it at its next pass.
+- A recipient among the room's subscribed contacts (#791: `mailfrom:` and
+  `mailto:` entries, one list) or in the global list is `queued`: the
+  courier sends it at its next pass.
 - Any other recipient is `pending_gate`: an ASYNC gate request opens in the
   room (`egress:email:mailto:<addr>`, the key the egress PDP uses), with three
   answers — deny, authorise in this channel (the room's «Destinatari»),
   authorise in all channels (the global list, admin only). The request lives
   24 hours, as long as the queued message (owner, 25 Nov 2026).
-- A room with no connected mailbox cannot send: refused at once.
+- A room with no connected mailbox whose send opt-in is on cannot send:
+  refused at once (#791: mailboxes are receive-only by default).
 
 At its pass the courier calls `send_now()` through
 `/internal/mail/courier/send`, which checks again — mailbox and recipient —
@@ -46,9 +48,17 @@ def recipient(raw: str) -> str:
 
 
 def allowed(addr: str, scope: str) -> bool:
-    """Is the recipient in the room's «Destinatari» or in the global list?"""
+    """Is the recipient one of the room's subscribed contacts, or in the
+    global list? The contacts are one list in both directions (#791): an
+    exact `mailfrom:` address counts as well as a `mailto:` one. A domain
+    contact (`*@acme.it`) does not open sending to the whole domain: that
+    recipient asks."""
     from . import egress
-    return bool(egress.destinations_already_allowed("email.send", {"to": addr}, scope))
+    if egress.destinations_already_allowed("email.send", {"to": addr}, scope):
+        return True
+    a = addr.strip().lower()
+    return any(str(u).strip().lower() == f"mailfrom:{a}"
+               for u in egress.scope_uris("ingress", scope))
 
 
 def sender_account(tier: str, name: str, account: str = "") -> str:
@@ -118,7 +128,7 @@ async def send_now(*, tier: str, name: str, account: str, to: str, subject: str,
         return {"ok": False, "detail": str(e)}
     scope = f"{tier}/{name}"
     if not await asyncio.to_thread(allowed, addr, scope):
-        return {"ok": False, "detail": f"{addr} non è più tra i destinatari autorizzati"}
+        return {"ok": False, "detail": f"{addr} non è più tra i contatti sottoscritti del canale"}
     try:
         acct = await asyncio.to_thread(sender_account, tier, name, account)
     except Exception as e:  # noqa: BLE001

@@ -126,41 +126,21 @@ def _topic_exists(tier: str, name: str) -> bool:
 
 
 def rooms(indexed: bool = False) -> list[dict]:
-    """One row per (room, mailbox) the courier reads.
+    """One row per (room, mailbox) the courier reads (clodia-platform#791).
 
-    Since 14 Nov 2026 (owner) mailboxes are configured GLOBALLY and a room
-    only says which senders it listens to: every room with senders of its own
-    gets a row for every globally authorised receiving mailbox (`inbox:` in the
-    global ingress list), the colony mailbox excepted — that one reaches a room
-    through its own address (the message box). A room's own `inbox:` entries
-    still make rows, for the links made before the switch."""
+    Two sources only:
+    - the mailboxes each room CONNECTS (the mailbox service), read for the
+      room's subscribed contacts;
+    - the room's own address on the colony mailbox (`box+CODE@`, the topic
+      mailbox), which receives from anyone and is always on.
+
+    Gone since #791: the global mailboxes read for every room with senders
+    (owner: «solo casella topic» for a room with no connected mailbox), the
+    rooms' legacy `inbox:` entries, and the Email capability check — a
+    connected mailbox is the room's consent."""
     from . import egress
-    from . import whitelist
-    from .tools import mail_switch
-    boxes = {}
-    for row in mail_switch.system_mailboxes():
-        addr = str(row.get("email") or "").strip().lower()
-        if addr and not row.get("send_only"):
-            boxes[addr] = str(row.get("account") or "")
-    out = []
-    per_scope = (whitelist.CONFIG.get("scope_source_allow") or {})
-    for scope in sorted(per_scope):
-        tier, _, name = egress._norm_scope_key(str(scope)).partition("/")
-        if not (tier and name) or not _topic_exists(tier, name):
-            continue
-        for uri in egress.scope_uris("ingress", f"{tier}/{name}"):
-            if not str(uri).startswith("inbox:"):
-                continue
-            addr = str(uri)[len("inbox:"):].strip().lower()
-            row = {"tier": tier, "name": name, "account": boxes.get(addr, ""),
-                   "address": addr,
-                   "strict": bool(egress.ingress_strict(f"{tier}/{name}")),
-                   **_senders(f"{tier}/{name}")}
-            if addr in boxes and row not in out:
-                out.append(row)
-    # The mailboxes each room CONNECTS (clodia-platform#734), read for its own
-    # senders. One scan of the metas, like the message-box codes below.
     from . import room_mailboxes
+    out = []
     try:
         collegate = room_mailboxes.reading_rooms()
     except Exception as e:  # noqa: BLE001
@@ -172,67 +152,15 @@ def rooms(indexed: bool = False) -> list[dict]:
                **_senders(f"{tier}/{name}")}
         if not any((r["tier"], r["name"], r["address"]) == (tier, name, addr) for r in out):
             out.append(row)
-    # The globally authorised mailboxes, read for every room's OWN senders.
-    _colony_acct, colony_addr = colony_mailbox()
-    globali = [str(u)[len("inbox:"):].strip().lower()
-               for u in egress.source_uris() if str(u).startswith("inbox:")]
-    globali = [a for a in globali if a in boxes and a != colony_addr]
-    if globali:
-        presenti = {(r["tier"], r["name"], r["address"]) for r in out}
-        for scope in sorted(per_scope):
-            tier, _, name = egress._norm_scope_key(str(scope)).partition("/")
-            if not (tier and name):
-                continue
-            sig = _senders(f"{tier}/{name}")
-            # A STRICT room reads only its own list (`mailbox_allowed`): a
-            # global mailbox would be refused at every cycle, so no row.
-            if (not sig["senders"] or egress.ingress_strict(f"{tier}/{name}")
-                    or not _topic_exists(tier, name)):
-                continue
-            for addr in globali:
-                if (tier, name, addr) in presenti:
-                    continue
-                out.append({"tier": tier, "name": name, "account": boxes[addr],
-                            "address": addr,
-                            "strict": bool(egress.ingress_strict(f"{tier}/{name}")),
-                            **sig})
-                presenti.add((tier, name, addr))
-    # A room that links the colony mailbox itself as its `inbox:` has, on the
-    # same mailbox, its own address too (the message box, `box+CODE@…`). The
-    # direct row only delivers declared senders; the tagged row delivers
-    # whoever writes to the room's address (owner, 27 Oct 2026). The tagged
-    # row wins: on 9–10 Nov a room linked the colony mailbox from the Email
-    # card and its message box went silent (#665, the second cause of #645).
-    # The direct row stays where no tagged row can be built (no colony mailbox).
+    # A room that connects the colony mailbox has, on the same mailbox, its own
+    # address too (the message box). The tagged row wins: the direct row only
+    # delivers contacts, the tagged one whoever writes to the room's address
+    # (#665, the second cause of #645).
     colony = _colony_rooms([], indexed)
     tagged = {(r["tier"], r["name"], r["address"]) for r in colony}
     out = [r for r in out if (r["tier"], r["name"], r["address"]) not in tagged]
     out.extend(colony)
-    # A·V·R·Q (owner, 27 Oct 2026): mail enters a room only where the room
-    # authorised the Email MCP. The courier saved envelopes and attachments
-    # in bilancio-tomato-2026 although Email was not authorised there.
-    # The room's own address (a tagged row) is not a linked mailbox: it
-    # delivers regardless of the Email MCP (owner, 27 Oct 2026).
-    return [r for r in out if r.get("tag") or _email_authorised(r["tier"], r["name"])]
-
-
-def _email_authorised(tier: str, name: str) -> bool:
-    """May mail enter this room? Without enforce: as before (yes). Under
-    enforce: only if the room authorised Email (`meta.tools.mcp.email`, or a
-    legacy per-verb `email.*` entry). An unreadable room gets nothing.
-
-    Not «does the toolbox give `email.*`»: since #683 no agent has `email.*`
-    verbs, the toolbox never contains them, and that test dropped every
-    linked-mailbox row (clodia-platform#696)."""
-    from . import authz_runtime
-    if not authz_runtime.enforcing():
-        return True
-    from . import main, room_tools
-    try:
-        meta = main._topics()._read_meta(tier, name)[0]
-    except Exception:  # noqa: BLE001
-        return False
-    return room_tools.email_authorised(meta)
+    return out
 
 
 def _colony_rooms(existing: list[dict], indexed_ok: bool = False) -> list[dict]:

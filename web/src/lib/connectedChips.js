@@ -87,11 +87,10 @@ export function connectedChips(box, imports, catalog, ownIndex = '', ownName = '
 	const out = [];
 	const cat = (box && box.mcp_catalogue) || {};
 	const ids = Object.keys((box && box.mcp) || {}).sort();
-	// With mailboxes connected (#734) the old room-wide Email capability says
-	// nothing more: its chip would read as a second, vaguer mailbox.
-	const withMailboxes = ids.some(isMailboxKey);
 	for (const id of ids) {
-		if (withMailboxes && id === 'email') continue;
+		// The Email capability is gone (clodia-platform#791): a room left with the
+		// key before its migration shows no chip for it.
+		if (id === 'email') continue;
 		const label = (cat[id] && cat[id].label) || (isMailboxKey(id) ? id.slice('mailbox:'.length) : id);
 		const kind = isMailboxKey(id) ? 'mail' : 'mcp';
 		out.push({ kind, id, label, title: `${KIND[kind]} · ${label}`,

@@ -38,6 +38,7 @@
 	} from '$lib/api/client';
 	import McpPicker from '$lib/components/McpPicker.svelte';
 	import McpResources from '$lib/components/McpResources.svelte';
+	import MailListsPopup from '$lib/components/MailListsPopup.svelte';
 	import ToolboxPicker from '$lib/components/ToolboxPicker.svelte';
 	import ConnectorIcon from '$lib/components/ConnectorIcon.svelte';
 	import RoomList from '$lib/components/RoomList.svelte';
@@ -307,14 +308,12 @@
 							{/if}
 						</summary>
 						<div class="mcp-body">
-							{#if isCapabilityOnly(m)}
-								<!-- Email (clodia-platform#697): the room's consent to mail, not a tool. -->
-								<p class="muted wrap">
-									Autorizza il corriere a consegnare in questo canale la posta delle caselle collegate
-									e dei mittenti in ascolto. Gli agenti non ricevono verbi email: rispondono con
-									<code>channel.deliver</code> verso i Destinatari. Revocando, la posta delle caselle
-									collegate non arriva più qui; quella scritta all'inbox del canale sì.
-								</p>
+							{#if id.startsWith('mailbox:')}
+								<!-- The mailbox service (clodia-platform#791): receives the contacts'
+								     mail; sends only with its «Invio» on. The contacts list is below. -->
+								<MailListsPopup {tier} {name} contactsShown={false} {canEdit}
+									mailboxes={[{ id, label: m.label, send: !!box.mcp?.[id]?.send }]}
+									on:changed={() => void reload()} />
 							{/if}
 							{#each actionsFor ? actionsFor(id) : [] as a (a.chiave)}
 								<div class="link-row">
@@ -375,6 +374,10 @@
 				</li>
 			{/each}
 		</ul>
+		{#if authorised.some((id) => id.startsWith('mailbox:'))}
+			<!-- One list per room, both directions (#791): shown once, not per mailbox. -->
+			<MailListsPopup {tier} {name} {canEdit} on:changed={() => void reload()} />
+		{/if}
 	{/if}
 
 	{#if legacyEnabled.length > 0}
