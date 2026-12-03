@@ -642,6 +642,9 @@ app = create_app()
 
 def run() -> None:
     import uvicorn
+    # One data root, laid out and checked before serving (#750).
+    from clodia_common import paths as _paths
+    _paths.boot("orchestrator")
     uvicorn.run(app, host=HOST, port=PORT, log_level="info")
 
 

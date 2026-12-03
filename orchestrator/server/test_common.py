@@ -10,5 +10,7 @@ import unittest
 
 def load_tests(loader: unittest.TestLoader, tests, pattern):
     import clodia_common.test_oslayer as oslayer_tests
+    import clodia_common.test_paths as paths_tests
     tests.addTests(loader.loadTestsFromModule(oslayer_tests))
+    tests.addTests(loader.loadTestsFromModule(paths_tests))
     return tests

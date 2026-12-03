@@ -165,7 +165,7 @@ pub fn child_path(inherited: Option<&str>) -> String {
 }
 
 /// The environment of a child (ADR 0001 §3, issue #749 "Env passed to children").
-pub fn child_env(launch: &Launch, data_dir: &Path) -> Vec<(String, String)> {
+pub fn child_env(launch: &Launch, data_dir: &Path, bundle: &Path) -> Vec<(String, String)> {
     let backend = data_dir.join("backend");
     let p = |sub: &str| backend.join(sub).to_string_lossy().into_owned();
     vec![
@@ -178,6 +178,9 @@ pub fn child_env(launch: &Launch, data_dir: &Path) -> Vec<(String, String)> {
         ("CLODIA_ISOLATION_SELFCHECK".into(), "native".into()),
         ("CLODIA_MCP_SANDBOX".into(), "off".into()),
         ("PATH".into(), child_path(std::env::var("PATH").ok().as_deref())),
+        // The one data root and the read-only code (#750).
+        ("CLODIA_HOME".into(), data_dir.to_string_lossy().into_owned()),
+        ("CLODIA_BUNDLE_ROOT".into(), bundle.to_string_lossy().into_owned()),
         // Until #750 gives both backends one CLODIA_HOME layout: the data roots
         // they read today, under the app's data directory instead of a container.
         ("CLODIA_DATA".into(), p("data")),
@@ -191,7 +194,7 @@ pub fn child_env(launch: &Launch, data_dir: &Path) -> Vec<(String, String)> {
 /// The real children: the backends of the source checkout.
 pub fn source_specs(source: PathBuf, python: Option<PathBuf>, data_dir: PathBuf) -> Box<SpecFn> {
     Box::new(move |which, launch| {
-        let env = child_env(launch, &data_dir);
+        let env = child_env(launch, &data_dir, &source);
         match which {
             Which::Gateway => {
                 let dir = source.join("gateway");

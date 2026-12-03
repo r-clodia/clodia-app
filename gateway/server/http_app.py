@@ -302,6 +302,9 @@ async def _health(_request):
 
 def run_http(host: str = "0.0.0.0", port: int = 7849) -> None:
     import uvicorn
+    # One data root, laid out and checked before anything reads it (#750).
+    from clodia_common import paths as _paths
+    _paths.boot("gateway")
     from .tools import logs as _logs
     logging.basicConfig(level=logging.INFO)
     # Le decisioni del reference monitor (gate, compartimento per-spawn,

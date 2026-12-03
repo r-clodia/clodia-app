@@ -118,6 +118,15 @@ assert d['webui']['build']['context'] == '/src/web' and d['webui']['image'] == '
 " && ok "override YAML: services, env, mounts, images" || ko "override YAML"
 fi
 
+# 9. a release with the native data layout (#750) is refused before anything is written
+mkdir -p "$repo/common/clodia_common" && touch "$repo/common/clodia_common/paths.py"
+git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m layout
+git -C "$repo" tag v99.0.0
+rm -f "$CALLS" "$TMP/compose/docker-compose.override.yml"
+out="$(bash "$S" --ref v99.0.0 2>&1)"; code=$?
+[ "$code" != 0 ] && grep -q "native data layout" <<<"$out" && [ ! -e "$TMP/compose/docker-compose.override.yml" ] \
+  && ok "a release with the native data layout is refused" || ko "native layout ($code): $out"
+
 [ -f "$ROOT/gateway/pyproject.toml" ] && [ -f "$ROOT/gateway/uv.lock" ] && [ -f "$ROOT/orchestrator/uv.lock" ] \
   && ok "the lock files the images and the entrypoint read exist" || ko "lock files missing"
 

@@ -3,6 +3,18 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.12.0 · 2026-12-03
+
+- **One data root for the native app: part 1 of clodia-platform#750.**
+  - **`clodia_common.paths`** holds the layout of ADR 0001 §8 under `CLODIA_HOME`: `gateway/` (vault, topics store, state, secrets, public PKI), `plugins/`, `packs/`, `agents/` (orchestrator state), `seeds/`, `spawns/`, `transfers/`, `logs/`, `rag/`, `run/`, `cache/`.
+    - Without `CLODIA_HOME`, every accessor raises.
+    - **`legacy(rel)`** maps a path of the old container datadir to its new place. It is one table for both backends, and the migration of terra (#758) will copy along it.
+  - **At start, both backends create the layout** (0700, umask 077) and refuse to run when `CLODIA_HOME` is missing or a symlink, or when `gateway/` is not this user's or not 0700. A refused start exits 78, which the app shows and does not restart.
+  - **The app passes `CLODIA_HOME` and `CLODIA_BUNDLE_ROOT`** to the native backends.
+  - `docs/data-ownership.md` describes each subtree, its writer and its readers.
+  - **terra stays on its containers until #758** (owner's decision): `switch.sh` refuses a release with this layout.
+  - The call sites move to `paths` in the next parts. Until then the native backends still read the interim roots under `<data>/backend`.
+
 ## 0.11.0 · 2026-12-03
 
 - **The app can run the backends itself: native mode, part 2 of clodia-platform#749.**

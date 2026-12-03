@@ -77,7 +77,9 @@ fn the_wake_gap_detector() {
 #[test]
 fn env_inflight_and_python() {
     let l = Launch { gateway_port: 5001, orchestrator_port: 5002, app_secret: "a".into(), orchestrator_secret: "o".into() };
-    let env: std::collections::HashMap<_, _> = child_env(&l, Path::new("/d")).into_iter().collect();
+    let env: std::collections::HashMap<_, _> = child_env(&l, Path::new("/d"), Path::new("/src")).into_iter().collect();
+    assert_eq!(env["CLODIA_HOME"], "/d");
+    assert_eq!(env["CLODIA_BUNDLE_ROOT"], "/src");
     assert_eq!(env["CLODIA_TOOLS_MCP_URL"], "http://127.0.0.1:5001/mcp/");
     assert_eq!(env["SERVER_HOST"], "127.0.0.1");
     assert_eq!(env["CLODIA_ISOLATION_SELFCHECK"], "native");
@@ -134,7 +136,7 @@ fn fake(tag: &str, gateway_mode: &str, orch_mode: &str) -> (Fake, Supervisor) {
     let sup = Supervisor {
         data_dir: dir.clone(),
         specs: Box::new(move |which, launch| {
-            let mut env = child_env(launch, &d);
+            let mut env = child_env(launch, &d, &d);
             env.push(("FAKE_DIR".into(), d.to_string_lossy().into_owned()));
             env.push(("FAKE_GATEWAY".into(), gm.clone()));
             env.push(("FAKE_ORCHESTRATOR".into(), om.clone()));
@@ -300,7 +302,16 @@ async fn live_native_backends() {
     let f2 = fatal.clone();
     let sup = Supervisor {
         data_dir: dir.clone(),
-        specs: source_specs(PathBuf::from(source), None, dir.clone()),
+        specs: {
+            // HOME too: the backends create ~/ClodiaShared, never the real one here.
+            let inner = source_specs(PathBuf::from(source), None, dir.clone());
+            let home = dir.clone();
+            Box::new(move |which, launch| {
+                let mut spec = inner(which, launch);
+                spec.env.push(("HOME".into(), home.to_string_lossy().into_owned()));
+                spec
+            })
+        },
         timing: Timing { ready: S(90), ..Timing::default() },
         on_fatal: Box::new(move |m| {
             eprintln!("FATAL: {m}");

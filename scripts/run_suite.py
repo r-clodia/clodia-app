@@ -94,6 +94,9 @@ def test_env(base: dict) -> dict:
         "CLODIA_PKI_CERTS": os.path.join(sandbox, "pki", "certs"),
         "CLODIA_PKI_REVOKED": os.path.join(sandbox, "pki", "revoked.json"),
         "CLODIA_VAULT_DIR": os.path.join(sandbox, "vault"),
+        # The app's layout (#750): one root, and the code next to it.
+        "CLODIA_HOME": os.path.join(sandbox, "home"),
+        "CLODIA_BUNDLE_ROOT": os.path.join(ROOT, "orchestrator"),
         "PYTHONIOENCODING": "utf-8",
     })
     return env
