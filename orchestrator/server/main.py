@@ -453,6 +453,8 @@ def create_app() -> FastAPI:
     def _preclaim_allowed(method: str, path: str) -> bool:
         if method in ("HEAD", "OPTIONS"):
             return True  # preflight/innocui
+        if path in ("/app/inflight", "/app/wake"):
+            return True   # the desktop app's controls, behind their own secret (#749)
         if method == "GET":
             return (path.startswith("/api/admin")
                     or path == "/health"
@@ -465,8 +467,6 @@ def create_app() -> FastAPI:
                     or path == "/openapi.json"
                     or path.startswith("/docs")
                     or path.startswith("/redoc"))
-        if path in ("/app/inflight", "/app/wake"):
-            return True   # the desktop app's controls, behind their own secret (#749)
         if method == "POST":
             return path == "/api/agents"  # SOLO la creazione del primo superadmin
         return False

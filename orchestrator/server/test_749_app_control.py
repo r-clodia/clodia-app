@@ -71,5 +71,21 @@ class OrchPortTests(unittest.TestCase):
         self.assertNotEqual(cfg.PORT, 54321)
 
 
+
+class PreClaimTests(unittest.TestCase):
+    """Before the instance is claimed the app still needs its controls."""
+
+    def test_the_bootstrap_gate_lets_the_app_routes_through(self):
+        from fastapi.testclient import TestClient as _TC
+        from server import main
+        with mock.patch.object(main.admin, "is_initialized", return_value=False), \
+                mock.patch.dict(os.environ, {"CLODIA_APP_SECRET": SECRET}):
+            c = _TC(main.create_app())
+            self.assertEqual(c.get("/app/inflight").status_code, 404)          # no secret: hidden
+            r = c.get("/app/inflight", headers={app_control.HEADER: SECRET})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(c.get("/api/agents").status_code, 423)            # the rest stays closed
+
+
 if __name__ == "__main__":
     unittest.main()
