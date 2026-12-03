@@ -43,6 +43,12 @@ LOG = logging.getLogger("agent-server.api.caller_auth")
 #: `(METHOD, route template)`; a `HEAD` is judged as its `GET`.
 PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/health"): "liveness probe of the container; no data",
+    ("GET", "/app/inflight"):
+        "the desktop app's restart guard; authenticated by the per-launch "
+        "X-Clodia-App-Secret header, 404 without it (api/app_control, #749)",
+    ("POST", "/app/wake"):
+        "the desktop app after the machine slept; authenticated by the "
+        "per-launch X-Clodia-App-Secret header, 404 without it (#749)",
     ("GET", "/profile"):
         "edition features and branding for the login screen; no secret "
         "(instance_profile.public_view)",

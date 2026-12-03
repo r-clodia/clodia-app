@@ -33,7 +33,8 @@ def data_path(rel: str) -> Path:
 
 
 HOST = os.environ.get("SERVER_HOST", CONFIG["server"]["host"])
-PORT = CONFIG["server"]["port"]
+# The desktop app picks a free loopback port and passes it (#749).
+PORT = int(os.environ.get("CLODIA_ORCH_PORT") or CONFIG["server"]["port"])
 LOG_LEVEL = CONFIG["server"]["log_level"]
 
 DEFAULT_MODEL = CONFIG["sdk"]["default_model"]

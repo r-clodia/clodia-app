@@ -185,19 +185,32 @@ class ReviewFollowUpTests(unittest.TestCase):
     """Follow-ups of the #496 review."""
 
     def test_orphans_of_a_sandbox_uid_are_killed_before_it_is_reused(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        proc = Path(tmp.name)
+        from clodia_common import oslayer
         mine = os.getuid()
-        (proc / "4242").mkdir()                 # owned by us → "the sandbox uid"
-        (proc / "self").mkdir()                 # not numeric → ignored
+
+        def of_uid(uid):
+            return [oslayer.Proc(4242, 1, None, uid, 0.0, 0, None, ())] if uid == mine else []
+
         killed: list = []
-        with patch.object(S, "_PROC", proc), \
+        with patch.object(oslayer, "processes_of_uid", of_uid), \
                 patch("os.kill", lambda pid, sig: killed.append(pid)):
             S._kill_uid_processes(mine)
             S._kill_uid_processes(mine + 1)     # nobody runs as that uid
             S._kill_uid_processes(None)
         self.assertEqual(killed, [4242])
+
+    def test_an_unreadable_process_table_keeps_the_uid_out_of_the_pool(self) -> None:
+        from clodia_common import oslayer
+        freed: list = []
+        with patch.object(oslayer, "processes_of_uid",
+                          side_effect=oslayer.OSLayerUnsupported("denied")), \
+                patch.object(S, "_free_uid", freed.append):
+            S._release_uid(60001)
+        self.assertEqual(freed, [])
+        with patch.object(oslayer, "processes_of_uid", return_value=[]), \
+                patch.object(S, "_free_uid", freed.append):
+            S._release_uid(60001)
+        self.assertEqual(freed, [60001])
 
     def test_codex_home_config_is_root_owned_and_the_dir_sticky(self) -> None:
         tmp = tempfile.TemporaryDirectory()

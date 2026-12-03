@@ -1,0 +1,7 @@
+# Build context of gateway.Dockerfile is the repository root (#749): only the
+# gateway and the shared package reach the build.
+*
+!gateway/
+!common/clodia_common/
+gateway/.venv
+**/__pycache__

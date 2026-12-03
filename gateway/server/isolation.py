@@ -36,6 +36,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from clodia_common import oslayer
+
 # The reference-monitor logger, which `tools/logs.py` also writes to the
 # gateway's log FILE: a refusal to start that only reached stdout would be the
 # blind spot of #382 again (review of clodia-tools#371).
@@ -44,8 +46,10 @@ LOG = logging.getLogger("clodia-tools.refmon")
 #: Modalità del self-check, da `CLODIA_ISOLATION_SELFCHECK`.
 #: ``enforce`` (default) = il gateway non parte; ``warn`` = CRITICAL e si parte
 #: lo stesso; ``off`` = nessun probe (sviluppo locale, dove il gateway non è
-#: root e non può nemmeno scendere di uid).
-MODES = ("enforce", "warn", "off")
+#: root e non può nemmeno scendere di uid); ``native`` = l'app desktop (#749):
+#: un solo utente, niente uid da sondare, e la fase 1 non ha ancora un sandbox
+#: per processo (ADR 0001 §4) — si dice con un WARNING e si parte.
+MODES = ("enforce", "warn", "off", "native")
 DEFAULT_MODE = "enforce"
 
 #: Sottodirectory in cui vive il sentinella, dentro ogni directory sorvegliata.
@@ -53,7 +57,7 @@ PROBE_DIR = ".isolation-probe"
 
 #: `PATH` del figlio: esplicito, mai ereditato (un elemento vuoto in coda
 #: significherebbe «la directory corrente»).
-BASE_PATH = "/usr/local/bin:/usr/bin:/bin"
+BASE_PATH = oslayer.BASE_PATH
 
 #: Il figlio del probe. Exit 0 = ha LETTO il sentinella (nessun isolamento),
 #: 3 = permesso negato (isolato), altro = inconcludente.
@@ -226,7 +230,7 @@ def selfcheck(*, runner=None) -> str:
 
 #: Where the kernel lists this process's mounts. A module constant so tests
 #: can point it at a fixture; absent outside Linux, where the check is moot.
-MOUNTINFO = "/proc/self/mountinfo"
+MOUNTINFO = oslayer.MOUNTINFO
 
 #: Filesystems that do NOT enforce POSIX permission bits for the container: a
 #: host folder shared into the VM of a macOS/Windows runtime. virtiofs and 9p
@@ -317,10 +321,14 @@ def check_at_boot(*, runner=None) -> None:
     stdout è fuori portata di chi deve diagnosticarlo da dentro la colonia
     (#382), ed è esattamente la riga che qui spiega perché il gateway non parte.
     """
+    scelta = mode()
+    if scelta == "native":
+        # The desktop app (#749): no container mount to inspect, no uid to probe.
+        LOG.warning("phase 1: no per-process sandbox (ADR §4)")
+        return
     # Independent of the mode: it only logs, and `off` is exactly the setup in
     # which nobody would otherwise notice (#554).
     check_datadir_mount()
-    scelta = mode()
     if scelta == "off":
         LOG.warning("self-check di isolamento DISATTIVATO "
                     "(CLODIA_ISOLATION_SELFCHECK=off): nessuna garanzia che "

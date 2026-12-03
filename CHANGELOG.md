@@ -3,6 +3,27 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.10.0 · 2026-12-03
+
+- **Phase 1 starts: the backends are ready to run natively, part 1 of clodia-platform#749.**
+  - **A chat gone cold keeps its context.** When a chat is reaped at the idle TTL, the app restarts, or a session recovers (credential refresh, tool changes, a failed turn), the first turn of the new CLI now carries the chat's earlier messages in a `<prior_conversation>` block.
+    - The block holds the newest messages within `CLODIA_REHYDRATE_MAX_CHARS` (default 24000), each capped at 4000 characters.
+    - The history file still records only what the person wrote.
+    - Before this change the reopened chat had forgotten everything. A test reproduces the loss on the old code.
+  - **`common/` (`clodia-common`):** a package shared by the gateway and the orchestrator, installed as a path dependency of both. It holds the **OS layer** (`clodia_common.oslayer`, on psutil): process listing, trees, killing, the processes of a uid, listeners, and the socket tables.
+    - **It fails closed.** When the platform or its permissions do not allow an answer, it raises `OSLayerUnsupported` instead of returning an empty result.
+    - **Ported call sites:** the runtime reaper, the cleanup of a sandbox uid, and the pack services' zombie reaping, leftover kill and exposure checks.
+      - The `/proc` readers are gone from both backends.
+      - An unreadable table now counts as exposed. A service whose uid cannot be listed does not start. A sandbox uid that cannot be cleaned is not handed out again.
+  - **Native start:**
+    - `CLODIA_ISOLATION_SELFCHECK=native` starts the gateway without the uid probe, and logs that phase 1 has no per-process sandbox (ADR §4);
+    - `CLODIA_ORCH_PORT` sets the orchestrator's port;
+    - `BASE_PATH` includes `/opt/homebrew/bin` on macOS.
+  - **Desktop app control routes:** `GET /app/inflight` (turns running) and `POST /app/wake` (lease renewal and scheduler catch-up after sleep).
+    - Both answer only with the per-launch `X-Clodia-App-Secret` header; without it they return 404.
+  - **terra bridge:** the gateway image now builds from the repository root (with `gateway.Dockerfile.dockerignore`), and the orchestrator's entrypoint copies `clodia_common` next to the code.
+  - The Rust supervisor that starts these backends from the app is part 2.
+
 ## 0.9.2 · 2026-12-03
 
 - **A lighter topic page** (clodia-platform#795).

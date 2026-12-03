@@ -1,4 +1,4 @@
-"""Linux process observability and last-resort cleanup for agent runtimes.
+"""Process observability and last-resort cleanup for agent runtimes.
 
 The SDK normally owns its subprocess, but a crashed/failed ``stop()`` can leave
 the Claude CLI alive after the corresponding ChatSession disappeared.  This
@@ -16,14 +16,26 @@ the CLI of a turn that was running (exit 143 mid-query, no answer in chat).
 A live session knows the pid of its own subprocess: that is the direct fact,
 and an inference must never outrank it.  The cwd rule survives only as the
 second net, for processes nobody claims.
+
+Where the snapshot comes from (clodia-platform#749).  The process table is
+read through ``clodia_common.oslayer`` (psutil), on macOS as on Linux.  Off
+Linux the old ``/proc`` reader returned an empty list, which reads as
+"nothing to reap" and hid the failure; now a table that cannot be read raises
+``OSLayerUnsupported``, and the sweep kills nothing and logs one ERROR.
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import logging
 import os
 from pathlib import Path
 import signal
 import time
+
+from clodia_common import oslayer
+
+LOG = logging.getLogger("clodia.process_reaper")
+_unsupported_logged = False
 
 
 @dataclass(frozen=True)
@@ -50,8 +62,15 @@ def runtime_process_metrics() -> dict:
     return dict(_last_metrics)
 
 
-def _read_processes(proc_root: Path = Path("/proc")) -> list[RuntimeProcess]:
-    """Read a process snapshot. Returns an empty list on non-Linux platforms."""
+def _read_processes(proc_root: Path | None = None) -> list[RuntimeProcess]:
+    """A process snapshot from the OS layer. With `proc_root`, from a
+    Linux-shaped process tree at that path instead (the tests build one).
+    Raises oslayer.OSLayerUnsupported when the table cannot be read."""
+    if proc_root is None:
+        now = time.time()
+        return [RuntimeProcess(pid=p.pid, ppid=p.ppid, age_seconds=max(0.0, now - p.started),
+                               rss_bytes=p.rss, cwd=p.cwd, command=" ".join(p.cmdline))
+                for p in oslayer.list_processes()]
     try:
         uptime = float((proc_root / "uptime").read_text().split()[0])
         clock_ticks = os.sysconf("SC_CLK_TCK")
@@ -126,7 +145,7 @@ def _protected_pids(rows: list[RuntimeProcess], claimed: set[int]) -> set[int]:
 def sweep_orphan_runtime_processes(
     live_cwds: set[str], hard_ttl_seconds: float, *,
     protected_pids: set[int] | None = None,
-    proc_root: Path = Path("/proc"), root_pid: int | None = None,
+    proc_root: Path | None = None, root_pid: int | None = None,
     kill=os.kill,
 ) -> dict:
     """Observe Claude descendants and SIGTERM stale, unclaimed processes.
@@ -135,8 +154,16 @@ def sweep_orphan_runtime_processes(
     (``ChatManager.live_runtime_pids``). They are never a target, at any age and
     whatever their cwd resolves to.
     """
-    global _last_metrics
-    rows = _read_processes(proc_root)
+    global _last_metrics, _unsupported_logged
+    try:
+        rows = _read_processes(proc_root)
+    except oslayer.OSLayerUnsupported as e:
+        # Fail closed (#749): no snapshot, no kill.
+        if not _unsupported_logged:
+            LOG.error("runtime reaper: process table unreadable, nothing reaped: %s", e)
+            _unsupported_logged = True
+        return {**_last_metrics, "reaped": 0, "processes": [], "orphans": [],
+                "live_cwds": sorted(live_cwds), "error": str(e)}
     descendants = _descendant_pids(rows, root_pid or os.getpid())
     live = {str(Path(path).resolve()) for path in live_cwds}
     protected = _protected_pids(rows, set(protected_pids or ()))

@@ -453,6 +453,8 @@ def create_app() -> FastAPI:
     def _preclaim_allowed(method: str, path: str) -> bool:
         if method in ("HEAD", "OPTIONS"):
             return True  # preflight/innocui
+        if path in ("/app/inflight", "/app/wake"):
+            return True   # the desktop app's controls, behind their own secret (#749)
         if method == "GET":
             return (path.startswith("/api/admin")
                     or path == "/health"
@@ -513,6 +515,8 @@ def create_app() -> FastAPI:
             status_code=503 if unreachable else 502)
 
     app.include_router(health.router)
+    from .api import app_control
+    app.include_router(app_control.router)    # the desktop app's controls (#749)
     app.include_router(admin.router)
     # Human door to the gateway's audit trail (clodia-platform#447): admin only.
     from .api import audit_admin

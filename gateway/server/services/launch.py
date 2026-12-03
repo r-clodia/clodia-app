@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Iterable
 from urllib.parse import urlparse
 
+from clodia_common import oslayer
+
 from .. import vault
 from ..connectors.manifest import (
     Service, entry_owner, vault_entry_problem, workdir_problem)
@@ -36,7 +38,7 @@ DEFAULT_UID_BASE = 60000
 #: antepone venv e npm del volume dei pack a quello che riceve, e ricevere ""
 #: lascerebbe un elemento VUOTO in coda — che per la ricerca dei binari
 #: significa «la directory corrente».
-BASE_PATH = "/usr/local/bin:/usr/bin:/bin"
+BASE_PATH = oslayer.BASE_PATH
 
 #: Host che valgono «raggiungibile solo dal gateway». Il criterio della issue
 #: («mai esposti fuori dallo stack») non è verificabile sul bind del figlio, ma
@@ -205,28 +207,19 @@ def reap_orphans(tracked: Iterable[int] = (), sessions: Iterable[int] = ()) -> i
     mio = os.getpid()
     raccolti = 0
     try:
-        voci = list(Path("/proc").glob("[0-9]*"))
-    except OSError:
+        procs = oslayer.list_processes()
+    except oslayer.OSLayerUnsupported as e:
+        LOG.error("services: tabella dei processi illeggibile, nessuno zombie raccolto: %s", e)
         return 0
-    for entry in voci:
-        try:
-            pid = int(entry.name)
-        except ValueError:
+    for proc in procs:
+        if proc.pid in noti or proc.pid == mio:
             continue
-        if pid in noti or pid == mio:
+        if proc.status != "zombie" or proc.ppid != mio or proc.sid not in sessioni:
             continue
         try:
-            # `comm` sta fra parentesi e può contenere spazi: si parte da
-            # DOPO l'ultima `)`, se no i campi scalano.
-            coda = (entry / "stat").read_text().rpartition(")")[2].split()
-            # Campi dopo `)`: stato, ppid, pgrp, session.
-            if len(coda) < 4 or coda[0] != "Z" or int(coda[1]) != mio:
-                continue
-            if int(coda[3]) not in sessioni:
-                continue
-            if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            if os.waitpid(proc.pid, os.WNOHANG)[0] == proc.pid:
                 raccolti += 1
-        except (OSError, ValueError):
+        except OSError:
             continue
     if raccolti:
         LOG.info("services: raccolti %s processi zombie orfani", raccolti)
@@ -247,15 +240,11 @@ def live_sessions(sessions: Iterable[int]) -> set[int]:
         return set()
     vive: set[int] = set()
     try:
-        voci = list(Path("/proc").glob("[0-9]*"))
-    except OSError:
+        procs = oslayer.list_processes()
+    except oslayer.OSLayerUnsupported:
         return cercate          # cannot tell: keep them all
-    for entry in voci:
-        try:
-            coda = (entry / "stat").read_text().rpartition(")")[2].split()
-            sid = int(coda[3])
-        except (OSError, ValueError, IndexError):
-            continue
+    for proc in procs:
+        sid = proc.sid
         if sid in cercate:
             vive.add(sid)
             if vive == cercate:
@@ -389,13 +378,13 @@ def kill_leftovers(uid: int | None) -> int:
         return 0
     import signal as _signal
     killed = 0
-    for entry in Path("/proc").glob("[0-9]*"):
+    # No listing, no start (#749): OSLayerUnsupported reaches the supervisor,
+    # which blocks the service instead of starting it next to a survivor.
+    for proc in oslayer.processes_of_uid(uid):
         try:
-            if entry.stat().st_uid != uid:
-                continue
-            os.kill(int(entry.name), _signal.SIGKILL)
+            os.kill(proc.pid, _signal.SIGKILL)
             killed += 1
-        except (OSError, ValueError):
+        except (ProcessLookupError, PermissionError):
             continue
     if killed:
         LOG.warning("services: uccisi %s processi rimasti dell'uid %s "
@@ -698,7 +687,10 @@ def isolation_probe(privs: tuple[int, int] | None) -> str:
 
 
 # -- network exposure --------------------------------------------------------
-_PROC_NET = ("/proc/net/tcp", "/proc/net/tcp6")
+#: What an exposure check reports when it cannot read the socket tables: the
+#: service counts as exposed (#749 — the old reader treated an unreadable table
+#: as "no listener", failing open).
+UNREADABLE = "socket tables unreadable"
 
 
 def _decode_address(hex_addr: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
@@ -711,17 +703,16 @@ def _decode_address(hex_addr: str) -> ipaddress.IPv4Address | ipaddress.IPv6Addr
 def exposed_listeners(uid: int, tables: list[str] | None = None) -> list[str]:
     """TCP sockets in LISTEN owned by `uid` and bound outside loopback.
 
-    Read from `/proc/net/tcp{,6}` of the gateway's network namespace, which the
-    services share: cheap enough to run on every reconcile. UDP is covered by
-    `exposed_udp`, which needs a different rule.
+    Read from the kernel's TCP tables of the gateway's network namespace, which
+    the services share: cheap enough to run on every reconcile. UDP is covered
+    by `exposed_udp`, which needs a different rule. Unreadable tables count as
+    exposed.
     """
     if tables is None:
-        tables = []
-        for name in _PROC_NET:
-            try:
-                tables.append(Path(name).read_text())
-            except OSError:
-                continue
+        try:
+            tables = oslayer.net_tables("tcp")
+        except oslayer.OSLayerUnsupported:
+            return [UNREADABLE]
     found: list[str] = []
     for table in tables:
         for line in table.splitlines()[1:]:
@@ -743,19 +734,13 @@ def exposed_listeners(uid: int, tables: list[str] | None = None) -> list[str]:
     return found
 
 
-_PROC_NET_UDP = ("/proc/net/udp", "/proc/net/udp6")
-
-#: Intervallo delle porte effimere quando `/proc/sys` non si legge. È il
+#: Intervallo delle porte effimere quando il kernel non lo dice. È il
 #: default del kernel Linux dal 2.6.
 _EPHEMERAL = (32768, 60999)
 
 
 def _ephemeral_range() -> tuple[int, int]:
-    try:
-        lo, hi = Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()[:2]
-        return int(lo), int(hi)
-    except (OSError, ValueError):
-        return _EPHEMERAL
+    return oslayer.ephemeral_port_range(_EPHEMERAL)
 
 
 def exposed_udp(uid: int, tables: list[str] | None = None,
@@ -784,12 +769,10 @@ def exposed_udp(uid: int, tables: list[str] | None = None,
               dedurla; allora questa euristica serve solo a chi non dichiara.
     """
     if tables is None:
-        tables = []
-        for name in _PROC_NET_UDP:
-            try:
-                tables.append(Path(name).read_text())
-            except OSError:
-                continue
+        try:
+            tables = oslayer.net_tables("udp")
+        except oslayer.OSLayerUnsupported:
+            return [UNREADABLE]
     lo, hi = ephemeral if ephemeral is not None else _ephemeral_range()
     found: list[str] = []
     for table in tables:
