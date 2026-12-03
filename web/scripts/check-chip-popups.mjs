@@ -19,7 +19,9 @@ const cases = [
 	[['mcp', 'github', { transitive: true }], 'resources'],
 	[['mcp', 'calc', { transitive: false }], 'methods'],
 	[['mcp', 'calc', undefined], 'methods'],
-	[['mcp', 'shell', { agent_verbs: false }], 'connect']
+	[['mcp', 'shell', { agent_verbs: false }], 'connect'],
+	// #790: the room-wide Email capability opens the room's mail lists too
+	[['mcp', 'email', { agent_verbs: false }], 'mail']
 ];
 for (const [args, want] of cases) {
 	const got = chipPopup(...args);
