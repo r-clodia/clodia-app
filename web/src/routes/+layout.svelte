@@ -26,6 +26,7 @@
 	import Sidebar from '$lib/components/Sidebar.svelte';
 	import { isTopicTab } from '$lib/topicTab';
 	import Toaster from '$lib/components/Toaster.svelte';
+	import ConfirmHost from '$lib/components/ConfirmHost.svelte';
 	import LoginScreen from '$lib/components/LoginScreen.svelte';
 	import SetupScreen from '$lib/components/SetupScreen.svelte';
 	import GateApprovals from '$lib/components/GateApprovals.svelte';
@@ -214,6 +215,7 @@
 {#if helpTabShown}{#if $isAdmin}<ChatWidget />{/if}{/if}
 
 <Toaster />
+<ConfirmHost />
 <!-- Feedback effimero della modalità di osservazione: silenzioso quando i gate
      bloccano davvero (in enforcement si vedono da sé, sono popup). -->
 <ObserveFeed />

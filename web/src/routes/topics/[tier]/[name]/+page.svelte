@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { isTopicTab, topicPath, topicTabHref } from '$lib/topicTab';
 	import { sinceLastReset } from '$lib/contextReset';
@@ -2223,7 +2224,7 @@
 
 	async function resetContext() {
 		if (resetting || sending) return;
-		if (!confirm('Cancellare il contesto di questa chat e ripartire pristine?')) return;
+		if (!(await askConfirm('Cancellare il contesto di questa chat e ripartire pristine?', { confirmLabel: 'Reset contesto' }))) return;
 		resetting = true;
 		loadErr = '';
 		try {

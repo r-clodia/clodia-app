@@ -3,6 +3,12 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.9.1 · 2026-12-03
+
+- **Confirmations work in the desktop app** (clodia-platform#794). In the Tauri window the browser's `confirm()` shows nothing and answers «no», so «Scollega» in the 🔌 popup, revoking MCPs and delegations, the trigger and rule removals, stopping a source, the Tools page's removals, deleting a skill and «Reset contesto» did nothing.
+  - These 12 questions now open the app's own dialog (`askConfirm()`, one `ConfirmHost` in the layout).
+  - A guard keeps `confirm`/`alert`/`prompt` out.
+
 ## 0.9.0 · 2026-12-03
 
 - **Mailbox service and topic mailbox; the Email capability is gone** (clodia-platform#791, owner's model).

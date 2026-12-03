@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	/**
 	 * The topic's "Strumenti" section. Since clodia-platform#620 the room
 	 * authorises whole MCPs and decides each one's resources (allow / ask /
@@ -215,9 +216,9 @@
 		if (falliti.length) toastError('Strumenti del canale', falliti.join(' · '));
 	}
 
-	function revoke(id: string) {
+	async function revoke(id: string) {
 		const m = catalogue[id];
-		if (!confirm(`Revocare ${m?.label ?? id}? Le sue risorse vengono rimosse.`)) return;
+		if (!(await askConfirm(`Revocare ${m?.label ?? id}? Le sue risorse vengono rimosse.`))) return;
 		void mcpAct({ action: 'disable_mcp', mcp: id });
 	}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	import { onMount, onDestroy } from 'svelte';
 	import QRCode from 'qrcode';
 	import { getTools, getConnectorRegistry, connectConnector, getGoogleAuth, googleConnect, registerMcp, unregisterMcp, listPacks, startMcpOAuth, completeMcpOAuth, connectMcp, disconnectMcp, getGoogleAppStatus, configureGoogleApp, getMailboxes, addMailbox, removeMailbox, setMailboxEnabled, testConnector, setMcpToolEnabled, getConnectorPairing, startConnectorPairing, ApiError, type McpTestVerb, type ConnectorPairing } from '$lib/api/client';
@@ -570,7 +571,7 @@
 
 	async function removeMailboxCard(c: CardModel) {
 		if (!c.account) return;
-		if (!confirm(`Rimuovere la casella ${c.name}? La credenziale viene cancellata e la casella viene scollegata da tutti i canali.`)) return;
+		if (!(await askConfirm(`Rimuovere la casella ${c.name}? La credenziale viene cancellata e la casella viene scollegata da tutti i canali.`))) return;
 		await deleteMailbox(c.account);
 	}
 
@@ -850,7 +851,7 @@
 		}
 	}
 	async function disconnectMcpCard(c: CardModel) {
-		if (!confirm(`Disconnettere ${c.name}? Credenziale e token vengono cancellati dal vault.`)) return;
+		if (!(await askConfirm(`Disconnettere ${c.name}? Credenziale e token vengono cancellati dal vault.`))) return;
 		try {
 			await disconnectMcp(c.id);
 			toastSuccess(`${c.name} disconnesso`, 'credenziale e token rimossi dal vault');
