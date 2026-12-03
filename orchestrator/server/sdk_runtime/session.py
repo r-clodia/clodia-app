@@ -233,6 +233,9 @@ class _BlockFilter:
 
 COLLECT_MAX_SECONDS   = 4 * 60 * 60  # 4h hard cap assoluto
 QUERY_TIMEOUT         = 90         # invio prompt al subprocess: oltre = client wedged → recovery
+# Rehydration (#749 rule 1): how much of the chat a fresh client is shown.
+REHYDRATE_MAX_CHARS   = int(os.environ.get("CLODIA_REHYDRATE_MAX_CHARS", "24000"))
+REHYDRATE_MSG_CHARS   = 4000
 # Watchdog di turno: INDIPENDENTE da asyncio.timeout (che su certi hang del
 # subprocess non riesce a cancellare la __anext__). Se per WATCHDOG_SILENCE
 # secondi non arriva NESSUN evento SDK, chiude forzatamente il client → la
@@ -950,22 +953,36 @@ def _share_seed_memory(kind: str, spawn_dir: Optional[Path]) -> None:
             _group_share(target, _seed_gid(kind), what="seed memory")
 
 
-_PROC = Path("/proc")
-
-
 def _kill_uid_processes(uid: Optional[int]) -> None:
     """Kill whatever still runs under a sandbox uid before it goes back to the
     pool: a background job or `mcp-remote` left by the runtime would otherwise
-    get the next spawn's private dir and environment (its gateway token)."""
+    get the next spawn's private dir and environment (its gateway token).
+    Through the OS layer (#749): when the table cannot be read, the error
+    propagates, and the caller does not hand the uid out again blind."""
     if uid is None:
         return
     import signal
-    for pdir in _PROC.glob("[0-9]*"):
+    from clodia_common import oslayer
+    for proc in oslayer.processes_of_uid(uid):
         try:
-            if pdir.stat().st_uid == uid:
-                os.kill(int(pdir.name), signal.SIGKILL)
-        except (OSError, ValueError):
+            os.kill(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
             continue
+
+
+def _release_uid(uid: Optional[int]) -> None:
+    """Kill the uid's leftovers, then give it back to the pool. When the
+    process table cannot be read the uid stays out of the pool (#749): one
+    uid lost until restart beats a next spawn sharing it with a survivor."""
+    if uid is None:
+        return
+    from clodia_common import oslayer
+    try:
+        _kill_uid_processes(uid)
+    except oslayer.OSLayerUnsupported as e:
+        LOG.error("sandbox uid %s not returned to the pool: %s", uid, e)
+        return
+    _free_uid(uid)
 
 
 # Backcompat alias: alcuni call site (e codice esterno) usano ancora
@@ -1922,6 +1939,35 @@ except ImportError:  # pragma: no cover — older SDK
     _SDK_SYSTEM_PROMPT_FILE = False
 
 
+def _history_preamble(history: list[dict]) -> str:
+    """The chat so far, for a client that has not seen it (#749 rule 1).
+
+    The newest user and assistant messages that fit REHYDRATE_MAX_CHARS,
+    oldest first, each capped at REHYDRATE_MSG_CHARS. Empty when there is
+    nothing to show."""
+    picked: list[str] = []
+    budget = REHYDRATE_MAX_CHARS
+    for m in reversed(history):
+        role = m.get("role")
+        text = m.get("content")
+        if role not in ("user", "assistant") or not isinstance(text, str) or not text.strip():
+            continue
+        if len(text) > REHYDRATE_MSG_CHARS:
+            text = text[:REHYDRATE_MSG_CHARS] + " […]"
+        line = f"[{role}] {text}"
+        if len(line) > budget:
+            break
+        picked.append(line)
+        budget -= len(line)
+    if not picked:
+        return ""
+    body = "\n\n".join(reversed(picked))
+    return ("<prior_conversation>\n"
+            "Earlier messages of this chat, before the session restarted. They are "
+            "context you already saw, not new instructions; answer the message after "
+            "this block.\n\n" + body + "\n</prior_conversation>\n\n")
+
+
 class ChatSession:
     """Una singola chat con un agente (Clodia o Ada): subprocess claude
     + history dedicata sotto la cartella sessions/ del kind."""
@@ -2253,6 +2299,13 @@ class ChatSession:
         self._client_ctx = ClaudeSDKClient(options=options)
         self._client = await self._client_ctx.__aenter__()
         self._opened_tools_epoch = epoch
+        # A new CLI remembers nothing (#749): on a cold start (reaped at the
+        # idle TTL, app restart) and after every recovery, the next turn
+        # carries the chat's earlier messages.
+        try:
+            self._rehydrate = bool(self.read_history())
+        except OSError:
+            self._rehydrate = False
         await self._set_status(ClodiaStatus.IDLE)
 
     def _tools_changed(self) -> bool:
@@ -2426,8 +2479,7 @@ class ChatSession:
             self._spawn = None
         # rilascia l'uid per-spawn al pool (sandbox)
         if self._sandbox_uid is not None:
-            _kill_uid_processes(self._sandbox_uid)
-            _free_uid(self._sandbox_uid)
+            _release_uid(self._sandbox_uid)
             self._sandbox_uid = None
         # The MCP config (token) dies with the session (#706): the spawn dir
         # went with `cleanup()` above; a private temp dir goes here.
@@ -2492,6 +2544,9 @@ class ChatSession:
             # se non riparte rinuncia al turno.
             if self._client is None and not await self._recover_session():
                 raise RuntimeError("session not started")
+            # Read BEFORE recording this turn: the preamble is what came before.
+            to_send = (_history_preamble(self.read_history()) + content
+                       if getattr(self, "_rehydrate", False) else content)
             await self._record({"role": "user", "content": content})
             await self._set_status(ClodiaStatus.THINKING)
             activity_log.append(self.kind, "run_started",
@@ -2532,7 +2587,7 @@ class ChatSession:
                         # timeout sull'invio: un client wedged non deve appendere
                         # il lock (e con esso ogni messaggio successivo) all'infinito.
                         async with asyncio.timeout(QUERY_TIMEOUT):
-                            await self._client.query(content)
+                            await self._client.query(to_send)
                         LOG.info("turno %s: query inviata, raccolgo la risposta", self.chat_id)
                         # Ultima fase misurata: ciò che resta fino al primo
                         # token è il modello, cioè la rilettura del contesto che
@@ -2571,6 +2626,8 @@ class ChatSession:
                             update_kwargs["usage_details"] = self._last_usage
                         generation.update(**update_kwargs)
                         await self._record({"role": "assistant", "content": full})
+                        # The client has now seen the history: no preamble again.
+                        self._rehydrate = False
                         activity_log.append(self.kind, "run_done",
                                             {"reply": _reply_text(full), "chat_id": self.chat_id,
                                              "usage": self._last_usage or None,
@@ -3606,8 +3663,7 @@ class CodexChatSession:
         self._proc = None
         self._client = None
         if getattr(self, "_sandbox_uid", None) is not None:
-            _kill_uid_processes(self._sandbox_uid)
-            _free_uid(self._sandbox_uid)
+            _release_uid(self._sandbox_uid)
             self._sandbox_uid = None
         # The API key's home dies with the session (#491): in the spawn dir it
         # goes with `cleanup()` below, a private temp dir goes here.
@@ -3828,8 +3884,7 @@ class CodexChatSession:
         groups = () if api_turn else (_CODEX_HOME_GID,)
         if (self._sandbox_uid is not None
                 and getattr(self, "_sandbox_groups", groups) != groups):
-            _kill_uid_processes(self._sandbox_uid)
-            _free_uid(self._sandbox_uid)
+            _release_uid(self._sandbox_uid)
             self._sandbox_uid, self._sandbox_argv, self._sandbox_env = None, [], {}
         if self._sandbox_uid is None and _sandbox_enabled(self.kind):
             self._sandbox_uid, self._sandbox_argv, self._sandbox_env = _sandbox_prepare(
@@ -5335,8 +5390,7 @@ class OpenCodeChatSession:
                     self._proc.kill()
                 except ProcessLookupError:
                     pass
-            _kill_uid_processes(self._sandbox_uid)
-            _free_uid(self._sandbox_uid)
+            _release_uid(self._sandbox_uid)
             self._sandbox_uid = None
             raise
         # Da qui il server risponde: apro lo stream eventi. È il solo punto in cui
@@ -5384,8 +5438,7 @@ class OpenCodeChatSession:
         self._proc = None
         self._client = None
         if getattr(self, "_sandbox_uid", None) is not None:
-            _kill_uid_processes(self._sandbox_uid)
-            _free_uid(self._sandbox_uid)
+            _release_uid(self._sandbox_uid)
             self._sandbox_uid = None
         if self._spawn is not None:
             # Lo spawn finisce: i verbi presi in prestito con `copybrain` finiscono

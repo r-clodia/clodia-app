@@ -24,7 +24,12 @@ dependencies = [
     "openpyxl>=3.1.0",
     # PPTX text for the Databases upload and the topic index (clodia-platform#671).
     "python-pptx>=1.0.0",
+    # Shared with the other backend: the OS layer, later the data paths (#749, #750).
+    "clodia-common",
 ]
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+clodia-common = { path = "../common", editable = true }

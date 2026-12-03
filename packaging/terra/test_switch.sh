@@ -53,7 +53,7 @@ got="$(CLODIA_SWITCH_LIB=1 bash -c "source '$S'; latest_tag")"
 
 # 2. dry run changes nothing
 out="$(bash "$S" --dry-run --ref v9.9.9 2>&1)"
-if grep -q 'GIT_BRANCH: "v9.9.9"' <<<"$out" && grep -q "$TMP/src/gateway" <<<"$out" \
+if grep -q 'GIT_BRANCH: "v9.9.9"' <<<"$out" && grep -q "context: $TMP/src$" <<<"$out" \
    && [ ! -e "$TMP/compose/docker-compose.override.yml" ] && [ ! -e "$CALLS" ]; then
   ok "dry run prints the override and touches nothing"
 else
@@ -113,7 +113,7 @@ import sys, yaml
 d = yaml.safe_load(sys.stdin)['services']
 assert d['agent-server']['environment'] == {'GIT_REPO': 'r-clodia/clodia-app', 'GIT_BRANCH': 'v1.2.3', 'GIT_SUBDIR': 'orchestrator'}
 assert d['agent-server']['volumes'] == ['/src/packaging/terra/entrypoint.sh:/entrypoint.sh:ro']
-assert d['clodia-tools']['build']['context'] == '/src/gateway' and d['clodia-tools']['image'] == 'clodia-tools-app'
+assert d['clodia-tools']['build']['context'] == '/src' and d['clodia-tools']['image'] == 'clodia-tools-app'
 assert d['webui']['build']['context'] == '/src/web' and d['webui']['image'] == 'clodia-webui-app'
 " && ok "override YAML: services, env, mounts, images" || ko "override YAML"
 fi

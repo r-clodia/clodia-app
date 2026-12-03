@@ -13,7 +13,8 @@ services:
       - @SRC@/packaging/terra/entrypoint.sh:/entrypoint.sh:ro
   clodia-tools:
     build:
-      context: @SRC@/gateway
+      # The repository root: the gateway imports common/ too (#749).
+      context: @SRC@
       dockerfile: @SRC@/packaging/terra/gateway.Dockerfile
     # Own image name: the previous clodia-tools image stays, so a rollback
     # needs no rebuild.

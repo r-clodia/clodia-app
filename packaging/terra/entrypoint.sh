@@ -76,6 +76,11 @@ if [ "$CLONE_DIR" != "/clodia" ]; then
     # #788: with a subdirectory /clodia is not the work tree root, but
     # `git rev-parse HEAD` (the commit in /health) still answers from .git.
     git -C /clodia remote set-url origin "https://github.com/${GIT_REPO_SLUG}.git"
+    # #749: the orchestrator imports `clodia_common` from the repository's
+    # common/. /clodia is the cwd of `python -m server.main`, hence on sys.path.
+    if [ -n "$SUBDIR" ] && [ -d "$CLONE_DIR/common/clodia_common" ]; then
+        rsync -a --delete "$CLONE_DIR/common/clodia_common/" /clodia/clodia_common/
+    fi
     rm -rf "$CLONE_DIR"
 fi
 
@@ -120,7 +125,12 @@ elif [ -f /clodia/uv.lock ]; then
     # #788: the locked versions, exactly (uv export of the lock, no dev group).
     echo "[entrypoint] dipendenze da uv.lock (uv $UV_VERSION) ..."
     python3 -m pip install --no-cache-dir -q "uv==$UV_VERSION"
-    ( cd /clodia && python3 -m uv export --frozen --no-dev --no-emit-project --no-hashes \
+    # #749: clodia-common is a path dependency, copied above as code; its own
+    # dependencies come from the lock like the others.
+    NO_EMIT=""
+    [ -d /clodia/clodia_common ] && NO_EMIT="--no-emit-package clodia-common"
+    # shellcheck disable=SC2086
+    ( cd /clodia && python3 -m uv export --frozen --no-dev --no-emit-project $NO_EMIT --no-hashes \
         -o /tmp/clodia-requirements.txt -q )
     pip install --no-cache-dir -q -r /tmp/clodia-requirements.txt
 fi

@@ -59,6 +59,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from clodia_common import oslayer
+
 LOG = logging.getLogger("clodia-tools.mcp_sandbox")
 
 MODES = ("auto", "on", "off")
@@ -79,7 +81,7 @@ GID_MAP = "gids.json"
 
 #: `PATH` tail when the backend's env has none: never inherited, never empty
 #: (an empty element means "the current directory").
-BASE_PATH = "/usr/local/bin:/usr/bin:/bin"
+BASE_PATH = oslayer.BASE_PATH
 
 #: The stub that drops privileges and `exec`s the real command.
 #: argv: [spec json, command, *args]. Exit 71 = could not drop: the server

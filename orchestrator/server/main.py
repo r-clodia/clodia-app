@@ -465,6 +465,8 @@ def create_app() -> FastAPI:
                     or path == "/openapi.json"
                     or path.startswith("/docs")
                     or path.startswith("/redoc"))
+        if path in ("/app/inflight", "/app/wake"):
+            return True   # the desktop app's controls, behind their own secret (#749)
         if method == "POST":
             return path == "/api/agents"  # SOLO la creazione del primo superadmin
         return False
@@ -513,6 +515,8 @@ def create_app() -> FastAPI:
             status_code=503 if unreachable else 502)
 
     app.include_router(health.router)
+    from .api import app_control
+    app.include_router(app_control.router)    # the desktop app's controls (#749)
     app.include_router(admin.router)
     # Human door to the gateway's audit trail (clodia-platform#447): admin only.
     from .api import audit_admin
