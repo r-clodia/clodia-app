@@ -12,10 +12,15 @@ pub const DEFAULT_TOML: &str = r#"# Clodia desktop app configuration (clodia-pla
 port = 7842                 # bound on 127.0.0.1 only
 
 [backend]
+mode = "containers"         # "containers" (today's stack, here or over ssh) or "native" (#749)
 ssh_host = ""               # "" = containers on this machine; else an ssh destination, e.g. "terra"
 orchestrator_port = 7842    # host port of the ingress on the backend machine
 gateway_port = 7849         # host port of clodia-tools on the backend machine
 tools_ui_token_file = ""    # optional file holding CLODIA_TOOLS_UI_TOKEN; "" = pass the person's bearer
+
+[native]                    # used with mode = "native": the app runs the backends itself
+source_dir = ""             # clodia-app checkout; "" = the one the installer builds from
+python = ""                 # interpreter for both; "" = <source_dir>/<component>/.venv/bin/python
 "#;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -23,6 +28,15 @@ tools_ui_token_file = ""    # optional file holding CLODIA_TOOLS_UI_TOKEN; "" = 
 pub struct AppConfig {
     pub frontdoor: FrontdoorConfig,
     pub backend: BackendConfig,
+    pub native: NativeConfig,
+}
+
+/// `[native]`: where the backends come from when the app runs them (#749).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct NativeConfig {
+    pub source_dir: String,
+    pub python: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -34,6 +48,7 @@ pub struct FrontdoorConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BackendConfig {
+    pub mode: String,
     pub ssh_host: String,
     pub orchestrator_port: u16,
     pub gateway_port: u16,
@@ -42,7 +57,7 @@ pub struct BackendConfig {
 
 impl Default for AppConfig {
     fn default() -> Self {
-        Self { frontdoor: FrontdoorConfig::default(), backend: BackendConfig::default() }
+        Self { frontdoor: FrontdoorConfig::default(), backend: BackendConfig::default(), native: NativeConfig::default() }
     }
 }
 
@@ -55,6 +70,7 @@ impl Default for FrontdoorConfig {
 impl Default for BackendConfig {
     fn default() -> Self {
         Self {
+            mode: "containers".into(),
             ssh_host: String::new(),
             orchestrator_port: 7842,
             gateway_port: 7849,
@@ -81,13 +97,42 @@ impl AppConfig {
     }
 
     pub fn is_remote(&self) -> bool {
-        !self.backend.ssh_host.trim().is_empty()
+        !self.is_native() && !self.backend.ssh_host.trim().is_empty()
+    }
+
+    /// The app runs the gateway and the orchestrator itself (#749).
+    pub fn is_native(&self) -> bool {
+        self.backend.mode.trim() == "native"
+    }
+
+    /// `mode` is one of the two known values.
+    pub fn mode_problem(&self) -> Option<String> {
+        match self.backend.mode.trim() {
+            "containers" | "native" => None,
+            other => Some(format!("app.toml: [backend] mode = \"{other}\" is neither \"containers\" nor \"native\"")),
+        }
+    }
+
+    /// The source checkout of the native backends: `[native] source_dir`, or
+    /// the installer's (`~/Library/Caches/Clodia/src` on macOS).
+    pub fn native_source(&self) -> PathBuf {
+        let s = self.native.source_dir.trim();
+        if !s.is_empty() {
+            return PathBuf::from(s);
+        }
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        home.join("Library").join("Caches").join("Clodia").join("src")
+    }
+
+    pub fn native_python(&self) -> Option<PathBuf> {
+        let p = self.native.python.trim();
+        (!p.is_empty()).then(|| PathBuf::from(p))
     }
 
     /// Same machine with the ingress still on the front door's port: the two
     /// cannot share it. The message says how to move the ingress.
     pub fn same_machine_conflict(&self) -> Option<String> {
-        if self.is_remote() || self.backend.orchestrator_port != self.frontdoor.port {
+        if self.is_native() || self.is_remote() || self.backend.orchestrator_port != self.frontdoor.port {
             return None;
         }
         Some(format!(
@@ -159,6 +204,18 @@ mod tests {
         let mut remote = c;
         remote.backend.ssh_host = "terra".into();
         assert!(remote.same_machine_conflict().is_none());
+    }
+
+    #[test]
+    fn native_mode() {
+        let c = AppConfig::parse("[backend]\nmode = \"native\"\nssh_host = \"terra\"\n[native]\nsource_dir = \"/src\"\n").unwrap();
+        assert!(c.is_native());
+        assert!(!c.is_remote());                       // native ignores ssh_host
+        assert!(c.same_machine_conflict().is_none());  // no ingress to collide with
+        assert_eq!(c.native_source(), PathBuf::from("/src"));
+        assert!(c.native_python().is_none());
+        assert!(AppConfig::parse("[backend]\nmode = \"nativ\"\n").unwrap().mode_problem().is_some());
+        assert!(AppConfig::default().mode_problem().is_none());
     }
 
     #[test]

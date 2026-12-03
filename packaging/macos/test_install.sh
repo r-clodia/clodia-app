@@ -80,6 +80,15 @@ write_config "terra" "" ""
 grep -q 'ssh_host = "terra"' "$DATA/app.toml" && grep -q "orchestrator_port = 7842" "$DATA/app.toml" \
   && ok "config seeded with the flags" || ko "config seed"
 
+# 4b. Native mode (#749): mode and source written, and recognised.
+DATA="$TMP/data3"
+# shellcheck disable=SC2034  # read by write_config from install.sh
+SRC="$TMP/src3"
+write_config "" "" "" 1
+grep -q 'mode = "native"' "$DATA/app.toml" && grep -q "source_dir = \"$TMP/src3\"" "$DATA/app.toml" \
+  && native_config "$DATA/app.toml" && ok "native config written and recognised" || ko "native config"
+! native_config "$TMP/data2/app.toml" && ok "a containers config is not native" || ko "containers config read as native"
+
 # 5. The shim: version comparison and the help text.
 shim="$TMP/clodia-app"
 sed -e "s#@CLODIA_SRC@#$repo#g" -e "s#@CLODIA_REPO@#$repo#g" "$HERE/clodia-app" > "$shim"

@@ -29,6 +29,9 @@ Options:
 - `--backend-ssh-host <host>`: the machine that runs the Clodia backend, reached
   over SSH. Omit it when the backend runs on this Mac.
 - `--orchestrator-port N`, `--gateway-port N`: the backend's ports (7842, 7849).
+- `--native`: the app runs the gateway and the orchestrator itself, with no Docker
+  stack (phase 1 of ADR 0001, clodia-platform#749). It needs `uv`
+  (`brew install uv`). See "Native backends" below.
 - `--ref <tag|branch|sha>`: build this version instead of the latest release.
 - `--repo <url|path>`: build from another clone of clodia-app.
 
@@ -48,6 +51,29 @@ If the Clodia Docker stack runs on the same Mac, its ingress already uses port
 7842. Either move the ingress (`AGENT_SERVER_PORT=7852` in the stack's `.env`,
 then `docker compose up -d ingress`, and `orchestrator_port = 7852` in
 `app.toml`), or give the app another port under `[frontdoor]` in `app.toml`.
+
+## Native backends
+
+With `mode = "native"` under `[backend]` in `app.toml` (written by `--native`), the app does not talk to containers. It starts the gateway and the orchestrator from the source checkout itself.
+
+**Where they come from**
+- The source checkout is `[native] source_dir`, by default `~/Library/Caches/Clodia/src`.
+- Each backend runs with its own `uv` environment.
+- Updates sync those environments again.
+
+**How they run**
+- They listen on free ports on 127.0.0.1 only. The gateway starts first, and the orchestrator starts once the gateway answers `/health`.
+- A crash restarts the backend after 1, 2, 4… seconds, up to a minute.
+- After 5 crashes in 5 minutes it stays down, and the window shows the error with the last lines of its log.
+- When you quit the app, both backends stop, together with the agents they started.
+
+**Logs:** `~/Library/Application Support/Clodia/logs/{gateway,orchestrator,app}.log`.
+
+**App menu**
+- **Restart Backends** waits for the running turns to finish, then restarts both backends.
+- **Open at Login** starts Clodia when you log in.
+
+Until clodia-platform#750, the native backends keep their data in `~/Library/Application Support/Clodia/backend/`, and a native install starts empty. Moving an existing instance into it is clodia-platform#758.
 
 ## Update and remove
 

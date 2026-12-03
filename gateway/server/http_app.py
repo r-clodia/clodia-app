@@ -271,8 +271,12 @@ def build_app() -> Starlette:
     # Tool-call telemetry (#550): admins and the service role only.
     from .tool_calls_api import routes as tool_calls_routes
     from .audit.trace import TraceparentMiddleware
+    from starlette.routing import Route as _Route
     return Starlette(
-        routes=[Mount("/mcp", app=handler), *tools_routes, *providers_routes,
+        # Liveness for the desktop app's supervisor (#749): it starts the
+        # orchestrator only once this answers 200. No data, no caller needed.
+        routes=[_Route("/health", _health, methods=["GET"]),
+                Mount("/mcp", app=handler), *tools_routes, *providers_routes,
                 *imagegen_routes, *topics_routes, *profile_routes,
                 *channels_routes, *mail_courier_routes, *agents_routes, *vault_routes,
                 *tool_routes, *mint_routes, *gate_routes, *logic_routes,
@@ -288,6 +292,12 @@ def build_app() -> Starlette:
         middleware=[Middleware(inflight.InflightMiddleware),
                     Middleware(TraceparentMiddleware)],
         lifespan=_lifespan)
+
+
+async def _health(_request):
+    """`GET /health`: the process is up and serving (#749)."""
+    from starlette.responses import JSONResponse
+    return JSONResponse({"status": "ok"})
 
 
 def run_http(host: str = "0.0.0.0", port: int = 7849) -> None:

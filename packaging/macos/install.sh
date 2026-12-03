@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Build Clodia from source and install it on this Mac (clodia-platform#756).
 #
-#   install.sh [--ref <tag|branch|sha>] [--repo <url|path>]
+#   install.sh [--ref <tag|branch|sha>] [--repo <url|path>] [--native]
 #              [--backend-ssh-host <host>] [--orchestrator-port N] [--gateway-port N]
+#
+# --native: the app runs the gateway and the orchestrator itself (#749); the
+# installer prepares their environments with `uv sync --frozen`.
 #
 # No Apple Developer account is involved: the bundle is built here, ad-hoc
 # signed, and carries no quarantine attribute, so Gatekeeper does not object.
@@ -23,8 +26,11 @@ usage() {
   cat <<'USAGE'
 Build Clodia from source and install it on this Mac (clodia-platform#756).
 
-  install.sh [--ref <tag|branch|sha>] [--repo <url|path>]
+  install.sh [--ref <tag|branch|sha>] [--repo <url|path>] [--native]
              [--backend-ssh-host <host>] [--orchestrator-port N] [--gateway-port N]
+
+--native: the app runs the gateway and the orchestrator itself (#749); the
+installer prepares their environments with `uv sync --frozen` (needs uv).
 
 No Apple Developer account is involved: the bundle is built here, ad-hoc
 signed, and carries no quarantine attribute, so Gatekeeper does not object.
@@ -89,9 +95,27 @@ install_bundle() {
   trap - EXIT INT TERM
 }
 
-# write_config <ssh host> <orchestrator port> <gateway port>: the #755
-# defaults with the flags applied. Never overwrites an existing file.
+# native_config <app.toml>: true when it says mode = "native" (#749).
+native_config() {
+  [ -f "$1" ] && grep -Eq '^[[:space:]]*mode[[:space:]]*=[[:space:]]*"native"' "$1"
+}
+
+# sync_backends <src>: the locked environments the native app runs (#749).
+# The venvs survive `git clean` (excluded there), so this is an update.
+sync_backends() {
+  command -v uv >/dev/null 2>&1 || die "uv is missing (native mode needs it). Run: brew install uv"
+  local c
+  for c in gateway orchestrator; do
+    (cd "$1/$c" && uv sync --frozen --quiet) || die "uv sync failed in $1/$c"
+  done
+  echo "backends: environments synced in $1/{gateway,orchestrator}/.venv"
+}
+
+# write_config <ssh host> <orchestrator port> <gateway port> [native]: the
+# #755 defaults with the flags applied. Never overwrites an existing file.
 write_config() {
+  local mode="containers"
+  [ "${4:-}" = 1 ] && mode="native"
   mkdir -p "$DATA"
   cat > "$DATA/app.toml" <<EOF
 # Clodia desktop app configuration (clodia-platform#755).
@@ -100,15 +124,20 @@ write_config() {
 port = 7842                 # bound on 127.0.0.1 only
 
 [backend]
+mode = "$mode"         # "containers" (today's stack, here or over ssh) or "native" (#749)
 ssh_host = "$1"               # "" = containers on this machine; else an ssh destination, e.g. "terra"
 orchestrator_port = ${2:-7842}    # host port of the ingress on the backend machine
 gateway_port = ${3:-7849}         # host port of clodia-tools on the backend machine
 tools_ui_token_file = ""    # optional file holding CLODIA_TOOLS_UI_TOKEN; "" = pass the person's bearer
+
+[native]                    # used with mode = "native": the app runs the backends itself
+source_dir = "$SRC"
+python = ""                 # interpreter for both; "" = <source_dir>/<component>/.venv/bin/python
 EOF
 }
 
 main() {
-  local REF="" SSH_HOST="" ORCH_PORT="" GW_PORT=""
+  local REF="" SSH_HOST="" ORCH_PORT="" GW_PORT="" NATIVE=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --ref) REF="${2:?--ref needs a value}"; shift 2 ;;
@@ -116,6 +145,7 @@ main() {
       --backend-ssh-host) SSH_HOST="${2:?--backend-ssh-host needs a value}"; shift 2 ;;
       --orchestrator-port) ORCH_PORT="${2:?--orchestrator-port needs a value}"; shift 2 ;;
       --gateway-port) GW_PORT="${2:?--gateway-port needs a value}"; shift 2 ;;
+      --native) NATIVE=1; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -151,7 +181,8 @@ main() {
     target="origin/$REF"
   fi
   git -C "$SRC" checkout --quiet --detach --force "$target"
-  git -C "$SRC" clean -fdxq -e web/node_modules -e app/node_modules -e app/src-tauri/target
+  git -C "$SRC" clean -fdxq -e web/node_modules -e app/node_modules -e app/src-tauri/target \
+    -e gateway/.venv -e orchestrator/.venv
   local version
   version="$(tr -d '[:space:]' < "$SRC/VERSION")"
   echo "source: $REF ($(git -C "$SRC" rev-parse --short HEAD)), version $version"
@@ -163,6 +194,9 @@ main() {
     && npx tauri build --bundles app --config "{\"version\":\"$version\"}")
   local built="$SRC/app/src-tauri/target/release/bundle/macos/$APP_NAME"
   [ -d "$built" ] || die "the build did not produce $built"
+  if [ "$NATIVE" = 1 ] || native_config "$DATA/app.toml"; then
+    sync_backends "$SRC"
+  fi
 
   # 4. install
   local dest_dir="/Applications"
@@ -186,8 +220,10 @@ main() {
 
   # 5. config
   if [ ! -f "$DATA/app.toml" ]; then
-    write_config "$SSH_HOST" "$ORCH_PORT" "$GW_PORT"
+    write_config "$SSH_HOST" "$ORCH_PORT" "$GW_PORT" "$NATIVE"
     echo "config: wrote $DATA/app.toml"
+  elif [ "$NATIVE" = 1 ] && ! native_config "$DATA/app.toml"; then
+    echo "config: $DATA/app.toml exists and is left as it is: set mode = \"native\" under [backend] to use the native backends"
   elif [ -n "$SSH_HOST$ORCH_PORT$GW_PORT" ]; then
     echo "config: $DATA/app.toml exists and is left as it is; ignored:" \
          "${SSH_HOST:+--backend-ssh-host $SSH_HOST }${ORCH_PORT:+--orchestrator-port $ORCH_PORT }${GW_PORT:+--gateway-port $GW_PORT}"

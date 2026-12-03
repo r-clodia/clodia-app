@@ -6,6 +6,7 @@ pub mod assets;
 pub mod routes;
 
 use crate::logging::RotatingLog;
+use crate::supervisor::{self, Upstream};
 use assets::Assets;
 use axum::body::Body;
 use axum::extract::{ConnectInfo, State};
@@ -28,10 +29,11 @@ pub const LAUNCH_COOKIE: &str = "clodia_launch";
 pub struct FrontDoor {
     /// The port the front door listens on (Host check).
     pub port: u16,
-    /// `http://127.0.0.1:<port>` of the orchestrator (today: the ingress).
-    pub orchestrator: String,
+    /// `http://127.0.0.1:<port>` of the orchestrator (the ingress, or the
+    /// app's own child whose port can change: #749).
+    pub orchestrator: Upstream,
     /// `http://127.0.0.1:<port>` of the gateway (clodia-tools).
-    pub gateway: String,
+    pub gateway: Upstream,
     /// `CLODIA_TOOLS_UI_TOKEN`, when configured.
     pub tools_token: Option<String>,
     /// The per-launch secret of the window (32 random bytes, base64url).
@@ -46,6 +48,27 @@ impl FrontDoor {
         port: u16,
         orchestrator: String,
         gateway: String,
+        tools_token: Option<String>,
+        launch_secret: String,
+        assets: Arc<dyn Assets>,
+        log: Option<Arc<RotatingLog>>,
+    ) -> Self {
+        Self::with_upstreams(
+            port,
+            supervisor::upstream(orchestrator),
+            supervisor::upstream(gateway),
+            tools_token,
+            launch_secret,
+            assets,
+            log,
+        )
+    }
+
+    /// The same, with upstreams the supervisor updates (#749).
+    pub fn with_upstreams(
+        port: u16,
+        orchestrator: Upstream,
+        gateway: Upstream,
         tools_token: Option<String>,
         launch_secret: String,
         assets: Arc<dyn Assets>,
@@ -157,9 +180,13 @@ async fn handle(
         Target::Launch => (launch(&fd, req.uri()), "launch"),
         Target::Static(file) => (serve_static(&fd, &file), "static"),
         Target::Spa => (serve_static(&fd, "index.html"), "spa"),
-        Target::Gateway { path } => (proxy(&fd, req, &fd.gateway, Some(&path), false, peer).await, "gateway"),
-        Target::Tools => (proxy(&fd, req, &fd.gateway, None, true, peer).await, "gateway"),
-        Target::Orchestrator => (proxy(&fd, req, &fd.orchestrator, None, false, peer).await, "orchestrator"),
+        Target::Gateway { path } => {
+            (proxy(&fd, req, &supervisor::read(&fd.gateway), Some(&path), false, peer).await, "gateway")
+        }
+        Target::Tools => (proxy(&fd, req, &supervisor::read(&fd.gateway), None, true, peer).await, "gateway"),
+        Target::Orchestrator => {
+            (proxy(&fd, req, &supervisor::read(&fd.orchestrator), None, false, peer).await, "orchestrator")
+        }
     };
     if let Some(log) = &fd.log {
         // Path without query, never headers (clodia-platform#755).
