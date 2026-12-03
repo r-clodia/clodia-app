@@ -3,6 +3,27 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.11.0 · 2026-12-03
+
+- **The app can run the backends itself: native mode, part 2 of clodia-platform#749.**
+  - **How to turn it on:** `mode = "native"` under `[backend]` in `app.toml`, which `install.sh --native` writes. The app no longer needs the Docker stack: it starts the gateway and the orchestrator from the source checkout (`[native] source_dir`), each with its `uv` environment.
+  - **How they start:**
+    - free ports on 127.0.0.1 only, one process group each;
+    - the gateway first, then the orchestrator once the gateway's new `GET /health` answers.
+  - **When one stops:**
+    - a crash restarts it after 1, 2, 4… seconds, capped at 60;
+    - after 5 crashes in 5 minutes it stays down, and the window shows the error with the last 50 lines of its log;
+    - exit 98 retries on a new port, exit 78 (fatal configuration) is not restarted, and exit 75 from the gateway runs the restore swap of #761.
+  - **App menu:**
+    - **Restart Backends** waits for the turns in flight (`/app/inflight`) before restarting;
+    - **Open at Login** registers a LaunchAgent.
+  - **Quitting** stops both backends and the agents they started.
+  - **After sleep:** the app notices that the Mac slept and calls `/app/wake`.
+  - **Logs:** `logs/{gateway,orchestrator,app}.log`, 10 MB × 5.
+  - **Installer:** `install.sh --native` syncs both environments, and updates keep them.
+  - **Data:** until #750 a native install keeps its data in `<data>/backend/` and starts empty. Moving terra into it is #758.
+  - **Verification:** a live test (`CLODIA_LIVE_SOURCE`, ignored by default) ran the real backends under the supervisor. Both listened on loopback only, and after a `kill -9` the orchestrator came back.
+
 ## 0.10.0 · 2026-12-03
 
 - **Phase 1 starts: the backends are ready to run natively, part 1 of clodia-platform#749.**
