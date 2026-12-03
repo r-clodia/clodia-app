@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	/**
 	 * The room's trigger (clodia-platform#646): ONE form — when, then prompt,
 	 * then agent. «When» is either «every N minutes» (onCron: interval +
@@ -161,7 +162,7 @@
 			toastError(TITLE, 'Il prompt è obbligatorio');
 			return;
 		}
-		if (other && !confirm('La stanza ha un solo trigger: quello attuale viene sostituito. Procedere?')) {
+		if (other && !(await askConfirm('La stanza ha un solo trigger: quello attuale viene sostituito. Procedere?'))) {
 			return;
 		}
 		busy = true;
@@ -200,7 +201,7 @@
 	}
 
 	async function remove() {
-		if (!configured || busy || !canEdit || !confirm('Rimuovere il trigger di questa stanza?')) return;
+		if (!configured || busy || !canEdit || !(await askConfirm('Rimuovere il trigger di questa stanza?'))) return;
 		busy = true;
 		try {
 			if (cronTrigger) await deleteTopicCronTrigger(tier, name);

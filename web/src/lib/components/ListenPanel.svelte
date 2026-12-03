@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	/**
 	 * The room's «In ascolto» (clodia-platform#675/#680): the sources the room
 	 * listens to — mail senders, a pack connector's chats — and
@@ -106,11 +107,11 @@
 		if (busy) return;
 		if (s.action) {
 			const a = azioneDi(s.connector, s.action);
-			if (a && confirm(`Smettere di ascoltare ${s.label} ${s.address}? La chat viene scollegata.`))
+			if (a && (await askConfirm(`Smettere di ascoltare ${s.label} ${s.address}? La chat viene scollegata.`)))
 				dispatch('azione', a);
 			return;
 		}
-		if (!confirm(`Smettere di ascoltare ${s.address}?`)) return;
+		if (!(await askConfirm(`Smettere di ascoltare ${s.address}?`))) return;
 		busy = true;
 		try {
 			await setTopicListen(tier, name, {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askConfirm } from '$lib/stores/confirm';
 	// Deleghe permanenti (async·A): pre-autorizzi un verbo gated firmando una delega
 	// con la TUA masterkey (client-side). Il gateway la verifica (firma vs cert CA) e
 	// sblocca i gate che coprono lo scope — senza popup a runtime (es. backup notturno).
@@ -45,7 +46,7 @@
 	}
 
 	async function revoke(d: Delegation) {
-		if (!confirm(`Revocare la delega di ${d.principal} su ${d.scope.verb}?`)) return;
+		if (!(await askConfirm(`Revocare la delega di ${d.principal} su ${d.scope.verb}?`))) return;
 		try {
 			await revokeDelegation(d.principal, d.scope.verb);
 			await load();
