@@ -198,7 +198,8 @@ class AvvioDelGatewayTests(_Base):
                 patch("server.tools.logs.attach_gateway_file_log",
                       return_value=""), \
                 patch("server.main.log_spawn_compartment_mode"), \
-                patch.object(isolation, "selfcheck", return_value=problema):
+                patch.object(isolation, "selfcheck", return_value=problema), \
+                patch("clodia_common.paths.boot"):        # the layout check (#750) is not under test here
             try:
                 http_app.run_http(port=0)
             except SystemExit as exc:

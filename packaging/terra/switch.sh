@@ -91,6 +91,11 @@ cmd_switch() {
   git -C "$SRC" clean -fdxq
   [ -f "$SRC/packaging/terra/entrypoint.sh" ] \
     || die "clodia-app $ref predates the terra bridge (packaging/terra, #788): use a later release"
+  # From #750 the backends keep their data in the app's layout (CLODIA_HOME),
+  # not in the containers' volumes: such a release runs only as the native app,
+  # and terra moves there with #758 (owner's decision, 3 Dec 2026).
+  [ ! -f "$SRC/common/clodia_common/paths.py" ] \
+    || die "clodia-app $ref uses the native data layout (#750) and does not run in containers: terra moves with #758"
   chmod 755 "$SRC/packaging/terra/entrypoint.sh"
 
   # 2. the override, the previous one kept
