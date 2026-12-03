@@ -1181,6 +1181,8 @@
 	// The «Meta» popup (#658): formatted metadata + the to-do list, from a plain
 	// read route. The deadline is derived from the list and has no editor.
 	let metaDialogOpen = false;
+	/** The Meta widget, opened from 👇 in the header (#795). */
+	let metaWidgetOpen = false;
 	$: openTodos = (info?.meta?.todos ?? []).filter((t) => t.status === 'open').length;
 	function onMetaChanged(e: CustomEvent<{ deadline: string | null; todos: ReadonlyArray<TopicTodo> }>) {
 		if (info) info = { ...info, meta: { ...info.meta, deadline: e.detail.deadline, todos: [...e.detail.todos] } };
@@ -1343,6 +1345,16 @@
 	let fontiStanza: string[] | null = null;
 	let fonteBusy = '';
 	$: puoAggiungereFonti = (isOwner || $isAdmin) && fontiStanza !== null;
+	// The Strumenti panel that fed them left the sidebar (#795): read them here.
+	let fontiPer = '';
+	$: if (tier && name && (isOwner || $isAdmin) && `${tier}/${name}` !== fontiPer) {
+		fontiPer = `${tier}/${name}`;
+		fontiStanza = null;
+		const room = fontiPer;
+		getTopicEgressScope(tier, name)
+			.then((s) => { if (room === fontiPer) fontiStanza = s.ingress ?? []; })
+			.catch(() => {});
+	}
 	const ownHost = typeof location === 'undefined' ? '' : location.host;
 
 	async function aggiungiFonte(sito: string) {
@@ -2559,6 +2571,10 @@
      overlap; outside the sidebar, so it is there with the sidebar collapsed.
      Same content and actions as the former section (`corpo_participants`). -->
 {#if info}
+	<!-- clodia-platform#795: the trigger in its own tab, above Partecipanti. -->
+	<EdgeTabPanel label="Trigger" icon="⏰" top="12%">
+		{@render corpo_trigger()}
+	</EdgeTabPanel>
 	<EdgeTabPanel label="Partecipanti" icon="👥" count={participants.length} top="28%">
 		{@render corpo_participants()}
 	</EdgeTabPanel>
@@ -2573,6 +2589,10 @@
 		</div>
 	</EdgeTabPanel>
 {/if}
+
+<TopicMetaDialog {tier} {name} open={metaDialogOpen}
+	canEdit={isOwner || (!!me && participants.includes(me))}
+	on:close={() => (metaDialogOpen = false)} on:changed={onMetaChanged} />
 
 <div class="channel">
 	<header class="head">
@@ -2616,6 +2636,10 @@
 					aria-label={inactive ? 'Casella del canale non attiva: manca la casella della colonia' : `Copia l'indirizzo della casella del canale: ${roomInbox.address}`}
 					on:click={() => roomInbox && void copyAddress(roomInbox.address)}>📭</button>
 			{/if}
+			<!-- Meta, its to-do, summary and the room's rules (#795). -->
+			<button type="button" class="room-meta" title="Meta del canale: stato, to-do, summary, regole"
+				aria-label="Meta del canale: stato, to-do, summary, regole"
+				on:click={() => (metaWidgetOpen = true)}>👇</button>
 			<!-- «Indicizza nel RAG», next to 📭 (#780): the owner or an admin
 			     switches it, everyone sees its state. -->
 			<TopicIndexToggle {tier} {name} topicIndex={info?.meta?.index}
@@ -3197,48 +3221,10 @@
 						title="Nascondi il pannello laterale" aria-label="Nascondi il pannello laterale">›</button>
 				</div>
 				<ArtifactCanvas {tier} {name} />
-				<details class="side-section topic-meta" open>
-					<summary>
-						<span>Meta</span>
-						{#if info?.meta?.schema_version}<span class="section-status">v{info.meta.schema_version}</span>{/if}
-					</summary>
-					{@render corpo_meta()}
-				</details>
-				<TopicMetaDialog {tier} {name} open={metaDialogOpen}
-					canEdit={isOwner || (!!me && participants.includes(me))}
-					on:close={() => (metaDialogOpen = false)} on:changed={onMetaChanged} />
-				<!-- Partecipanti: a tab on the right edge, like «Aiuto», not a
-				     sidebar section (clodia-platform#724). See EdgeTabPanel below. -->
-				<!-- Trigger (clodia-platform#646): one form — when (every N minutes |
-				     inbox), prompt, agent. The owner edits; participants see the inbox
-				     trigger (the cron read is owner-only). -->
-				<details class="side-section trigger-section">
-					<summary>Trigger</summary>
-					{@render corpo_trigger()}
-				</details>
-				<!-- «Dati» (#595) is no longer a sidebar section (owner, 1 Dec 2026,
-				     #780): imports live in 🔌 Connetti and the chips, a DM's tier in
-				     the header, «Indicizza nel RAG» next to 📭. `/data` still opens it. -->
-				<!-- «In ascolto» (clodia-platform#675/#680): the sources the room
-				     listens to, one Add form; the technical lists stay in Strumenti. -->
-				<details class="side-section" open>
-					<summary>
-						<span>In ascolto</span>
-						<span class="section-count">{listenCount ?? '·'}</span>
-					</summary>
-					{@render corpo_listen(true, 'view')}
-				</details>
-				<!-- MCP/connector verbs this room enables for every participant, with
-				     per-agent exceptions (clodia-platform#609, epic #604). -->
-				<details class="side-section">
-					<summary>
-						<span>Strumenti</span>
-						<span class="section-count">{toolsCount ?? '·'}</span>
-					</summary>
-					{@render corpo_tools(true)}
-				</details>
-				<!-- File: a tab on the right edge, like Partecipanti (clodia-platform#729).
-				     See the EdgeTabPanels below. -->
+				<!-- Owner, 3 Dec 2026 (clodia-platform#795): the sidebar keeps the
+				     artifacts only. Meta (with the room's rules) opens from 👇 next to
+				     📭; Trigger is a right-edge tab; «In ascolto» and «Strumenti» live in
+				     the composer's chips and 🔌, and in the /listen and /tools commands. -->
 			</aside>
 		{/if}
 	</div>
@@ -3678,12 +3664,6 @@
 							azioni={azioniTopic} {statiCanale} {azioneBusy}
 							on:azione={(e) => onAzioneClick(e.detail)} />
 						{/if}
-						<!-- The room's explicit rules, those the gates wrote included
-						     (#693): seen and taken back where the tools are. -->
-						<details class="room-rules">
-							<summary>Regole della stanza</summary>
-							<RulesPanel {tier} {name} canEdit={isOwner || $isAdmin} />
-						</details>
 					{/key}
 {/snippet}
 {#snippet corpo_file()}
@@ -3749,6 +3729,21 @@
 
 <!-- /meta, /participants, /trigger, /data, /tools, /file (owner, 12 Nov 2026):
      each command opens its sidebar component in a popup. -->
+<Modal open={metaWidgetOpen} maxWidth={720} on:close={() => (metaWidgetOpen = false)}>
+	<h2 slot="title">Meta del canale{info?.meta?.schema_version ? ` · v${info.meta.schema_version}` : ''}</h2>
+	<div class="composer-modal-body">
+		{@render corpo_meta()}
+		<!-- The room's explicit rules, those the gates wrote included (#693),
+		     with their editor: here since #795, not in Strumenti. -->
+		{#key `${tier}/${name}`}
+			<section class="room-rules">
+				<h3>Regole del canale</h3>
+				<RulesPanel {tier} {name} canEdit={isOwner || $isAdmin} />
+			</section>
+		{/key}
+	</div>
+</Modal>
+
 <Modal open={chipAperto !== null} maxWidth={640} on:close={() => { chipAperto = null; void loadConnectedMcp(); }}>
 	<h2 slot="title">{chipAperto ? CHIP_TITLE[chipAperto.popup]?.(chipAperto) ?? chipAperto.label : ''}</h2>
 	<div class="composer-modal-body">
@@ -3768,9 +3763,9 @@
 		{:else if comandoAperto === 'participants'}{@render corpo_participants()}
 		{:else if comandoAperto === 'trigger'}{@render corpo_trigger()}
 		{:else if comandoAperto === 'data'}{@render corpo_data()}
-		{:else if comandoAperto === 'listen'}{@render corpo_listen(false, 'add')}
-		{:else if comandoAperto === 'unlisten'}{@render corpo_listen(false, 'remove')}
-		{:else if comandoAperto === 'tools'}{@render corpo_tools(false)}
+		{:else if comandoAperto === 'listen'}{@render corpo_listen(true, 'add')}
+		{:else if comandoAperto === 'unlisten'}{@render corpo_listen(true, 'remove')}
+		{:else if comandoAperto === 'tools'}{@render corpo_tools(true)}
 		{:else if comandoAperto === 'connect'}
 			{#key `${tier}/${name}`}
 				<ConnectPopup {tier} {name} imports={info?.meta?.data ?? []}
@@ -4065,6 +4060,9 @@
 	.input-tools .connect-input:hover { border-color: var(--accent) !important; background: rgba(255,107,61,.08) !important; }
 	.input-tools .conn-chip { display: inline-flex; align-items: center; gap: 3px; max-width: 160px; height: 20px; padding: 0 7px !important; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; background: rgba(127,127,127,.12) !important; border: 1px solid var(--border) !important; color: var(--fg) !important; }
 	.input-tools .conn-chip:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
+	.room-meta { background: transparent; border: none; padding: 0 .25rem; font-size: 1rem; line-height: 1; cursor: pointer; opacity: .85; }
+	.room-meta:hover { opacity: 1; }
+	.room-rules h3 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
 	.room-inbox { background: transparent; border: none; padding: 0 .25rem; font-size: 1rem; line-height: 1; cursor: pointer; opacity: .85; }
 	.room-inbox:hover:not(:disabled) { opacity: 1; }
 	.room-inbox:disabled { cursor: default; opacity: .35; filter: grayscale(1); }
@@ -4135,21 +4133,6 @@
 	.side-toggle:hover { border-color: var(--accent); color: var(--accent); }
 	.side { flex: 0 0 220px; width: 220px; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 	.side-section { flex: none; min-width: 0; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-	.side-section > summary {
-		min-height: 30px;
-		padding: 6px 2px;
-		color: var(--fg-muted);
-		cursor: pointer;
-		font-size: 11px;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: .06em;
-		user-select: none;
-	}
-	.side-section > summary::marker { color: var(--fg-muted); }
-	.side-section > summary:hover { color: var(--fg); }
-	.side-section > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-	.side-section[open] > summary { margin-bottom: 6px; }
 	.section-count, .section-status {
 		float: right;
 		margin-left: 6px;

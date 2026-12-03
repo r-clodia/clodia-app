@@ -3,6 +3,14 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.9.2 · 2026-12-03
+
+- **A lighter topic page** (clodia-platform#795).
+  - The sidebar keeps only the artifacts.
+  - **Trigger** is a right-edge tab (⏰).
+  - **Meta** opens from 👇 next to 📭, and now carries the channel's **rules** with their editor, moved out of Strumenti.
+  - «In ascolto» and «Strumenti» leave the sidebar; they stay reachable through the chips, 🔌, `/listen` and `/tools`.
+
 ## 0.9.1 · 2026-12-03
 
 - **Confirmations work in the desktop app** (clodia-platform#794). In the Tauri window the browser's `confirm()` shows nothing and answers «no», so «Scollega» in the 🔌 popup, revoking MCPs and delegations, the trigger and rule removals, stopping a source, the Tools page's removals, deleting a skill and «Reset contesto» did nothing.
