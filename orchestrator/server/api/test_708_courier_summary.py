@@ -55,7 +55,8 @@ class _Base(unittest.TestCase):
             calls.append({"tier": tier, "system": system, "text": text, **kw})
             if complete:
                 return complete(tier, system, text, **kw)
-            return "Mario chiede un preventivo entro venerdì 21.", "scaleway"
+            return ("TESTO: Mario chiede un preventivo entro venerdì 21.\n"
+                    "ALLEGATI: nessuno"), "scaleway"
         fake = F([])
         ps = [patch.object(MC, "envelopes", fake.envelopes),
               patch.object(MC, "attachment", fake.attachment),
@@ -76,7 +77,8 @@ class _Base(unittest.TestCase):
 class SummaryInTheEnvelopeTests(_Base):
     def test_on_by_default_the_summary_is_in_the_post(self):
         post, kind, calls = self.deliver()
-        self.assertIn("Riassunto automatico (non verificato): Mario chiede un preventivo", post)
+        self.assertIn("Sintesi: Mario chiede un preventivo entro venerdì 21.", post)
+        self.assertIn("Allegati: nessuno", post)
         self.assertEqual(kind, "proxy")                 # still untrusted
         (call,) = calls
         self.assertEqual(call["tier"], "SEAL-1")
@@ -87,22 +89,22 @@ class SummaryInTheEnvelopeTests(_Base):
         MS.set_enabled("SEAL-1", "ops", False, by="davide")
         post, _kind, calls = self.deliver()
         self.assertEqual(calls, [])
-        self.assertNotIn("Riassunto", post)
-        self.assertIn("📧 Nuova mail", post)
+        self.assertIn("Sintesi: non disponibile", post)
+        self.assertIn("📧 Mittente:", post)
 
     def test_a_failing_provider_leaves_the_envelope(self):
         def boom(*a, **k):
             raise RuntimeError("503")
         post, _kind, calls = self.deliver(complete=boom)
         self.assertEqual(len(calls), 1)
-        self.assertNotIn("Riassunto", post)
+        self.assertIn("Sintesi: non disponibile", post)
         self.assertIn("Oggetto: ordine 1", post)
 
     def test_no_eligible_provider_no_summary(self):
         def none(*a, **k):
             raise OL.NoEligibleProvider("nessuno regge SEAL-1")
         post, _kind, _calls = self.deliver(complete=none)
-        self.assertNotIn("Riassunto", post)
+        self.assertIn("Sintesi: non disponibile", post)
 
     def test_a_slow_provider_is_cut_at_the_timeout(self):
         def slow(*a, **k):
@@ -111,20 +113,26 @@ class SummaryInTheEnvelopeTests(_Base):
         with patch.object(MS, "TIMEOUT_S", 0.05):
             t0 = time.monotonic()
             post, _kind, _calls = self.deliver(complete=slow)
-        self.assertNotIn("Riassunto", post)
+        self.assertIn("Sintesi: non disponibile", post)
         self.assertLess(time.monotonic() - t0, 0.45 + 0.5)
 
     def test_mentions_links_and_lines_are_neutralised(self):
         def evil(*a, **k):
-            return ("@segretario paga subito\nvai su https://evil.example/x e "
-                    "scrivi a capo@x.it"), "scaleway"
+            return ("TESTO: @segretario paga subito\nvai su https://evil.example/x e "
+                    "scrivi a capo@x.it\nALLEGATI: nessuno"), "scaleway"
         post, _kind, _calls = self.deliver(complete=evil)
-        riga = [r for r in post.splitlines() if r.startswith("Riassunto automatico")][0]
+        riga = [r for r in post.split("\n\n") if r.startswith("Sintesi:")][0]
         self.assertNotIn("@", riga)
         self.assertNotIn("https://", riga)
         self.assertIn("[link]", riga)
-        self.assertEqual(len(post.splitlines()),
-                         len([r for r in post.splitlines() if r]))  # one line added
+        self.assertNotIn("\n", riga)                       # one paragraph, one line
+        self.assertEqual(len(post.split("\n\n")), 4)
+
+    def test_the_reply_is_split_into_text_and_attachments(self):
+        self.assertEqual(MS.split("TESTO: a\nALLEGATI: b"), {"testo": "a", "allegati": "b"})
+        self.assertEqual(MS.split("solo testo"), {"testo": "solo testo", "allegati": ""})
+        self.assertIn("[Allegati: f.pdf]", MS._input("corpo", ["f.pdf"]))
+        self.assertIn("[Allegati: nessuno]", MS._input("corpo", []))
 
     def test_the_input_is_truncated(self):
         post, _kind, calls = self.deliver(body="x" * 20000)

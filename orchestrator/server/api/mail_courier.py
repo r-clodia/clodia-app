@@ -355,30 +355,33 @@ def auth_line(auth: dict | None) -> str:
 
 def envelope_text(env: dict, saved: list[str], failed: list[str],
                   eml_path: str = "", auth: dict | None = None,
-                  body_path: str = "", summary: str = "") -> str:
-    """The post: the envelope only, never a body. An authenticated mail's own
-    text is a FILE of the topic (#586), named here, not quoted."""
-    righe = [f"📧 Nuova mail da {_plain(env.get('from')) or '?'}",
+                  body_path: str = "", summary: dict | str | None = None) -> str:
+    """The post (owner, 4 Dec 2026): sender, subject, a summary of the text
+    and one of the attachments, nothing else, one element per paragraph (the
+    web UI joins single line breaks). Never a body: the mail's text, the
+    `.eml` and the attachments are files of the topic (#576, #586).
+
+    The sender line says when the sender is NOT authenticated: a warning
+    against a forged sender is part of who sent it."""
+    from .mail_summary import sanitise
+    if isinstance(summary, str):
+        summary = {"testo": summary, "allegati": ""}
+    summary = summary or {}
+    mittente = _plain(env.get("from")) or "?"
+    if isinstance(auth, dict) and not auth.get("authenticated"):
+        mittente += " ⚠️ NON autenticato"
+    testo = sanitise(summary.get("testo") or "") or "non disponibile"
+    nomi = [p.rsplit("/", 1)[-1] for p in saved] + [f"{_plain(f, 120)} (non salvato)" for f in failed]
+    if not nomi:
+        allegati = "nessuno"
+    else:
+        sintesi = sanitise(summary.get("allegati") or "")
+        allegati = ", ".join(nomi) + (f" — {sintesi}" if sintesi else "")
+    righe = [f"📧 Mittente: {mittente}",
              f"Oggetto: {_plain(env.get('subject')) or '(senza oggetto)'}",
-             f"Data: {_plain(env.get('date'), 80) or '?'}"]
-    if env.get("to"):
-        righe.append(f"A: {_plain(env['to'])}")
-    if saved:
-        righe.append("Allegati salvati: " + ", ".join(f"`{p}`" for p in saved))
-    if failed:
-        righe.append("Allegati non salvati: " + ", ".join(_plain(f, 120) for f in failed))
-    if auth_line(auth):
-        righe.append(auth_line(auth))
-    if body_path:
-        righe.append(f"Testo (fidato): `{body_path}`")
-    if eml_path:
-        righe.append(f"Messaggio completo (non fidato): `{eml_path}`")
-    if summary:
-        # #708: one tool-less model call; untrusted like the rest of the post.
-        from .mail_summary import LABEL, sanitise
-        righe.append(f"{LABEL}: {sanitise(summary)}")
-    righe.append(f"(id {env.get('id')} nella casella)")
-    return "\n".join(righe)
+             f"Sintesi: {testo}",
+             f"Allegati: {allegati}"]
+    return "\n\n".join(righe)
 
 
 async def _deliver(room: dict, env: dict) -> dict:
@@ -433,12 +436,13 @@ async def _deliver(room: dict, env: dict) -> dict:
                 body_path = ""
     # #708: the courier's summary — the trusted body when extracted, else the
     # plain text of the .eml. Bounded by its own timeout, never retried.
-    summary = ""
+    summary: dict = {}
     if raw:
         try:
             from . import mail_summary
             fonte = plain_body(raw)
-            summary = await mail_summary.summarise(room["tier"], room["name"], fonte)
+            nomi = [p.rsplit("/", 1)[-1] for p in saved] + list(failed)
+            summary = await mail_summary.summarise(room["tier"], room["name"], fonte, nomi)
         except Exception as e:  # noqa: BLE001 — a summary never stops delivery
             LOG.info("mail courier: summary of %s/%s skipped (%s)",
                      room["tier"], room["name"], type(e).__name__)

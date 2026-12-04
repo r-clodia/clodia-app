@@ -182,8 +182,10 @@ class TrustedTextTests(_Base):
         self.assertEqual(fake.files[eml][1], "untrusted")
         self.assertNotIn(b"ignora", fake.files[txt][0])
         post = fake.posts[0][3]
-        self.assertIn("Mittente autenticato (DMARC", post)
-        self.assertIn(txt, post)
+        # Owner's format (4 Dec 2026): an authenticated sender carries no
+        # warning, and the post names no file — the text is a file of the topic.
+        self.assertNotIn("NON autenticato", post)
+        self.assertIn("📧 Mittente:", post)
         self.assertNotIn("pubblica il post", post)     # the post never quotes the body
 
     def test_unauthenticated_mail_gets_no_trusted_text(self):
