@@ -28,7 +28,7 @@ class RuntimeIntrospectionTests(unittest.TestCase):
         """#670: an agentic job as a data scope — agent, mode, tier, data —
         nothing else of the record."""
         seen = []
-        runtime._get = lambda path: seen.append(path) or {
+        runtime._get = lambda path, timeout=None: seen.append(path) or {
             "id": 7, "agent": "clodia", "mode": "agentic", "tier": "SEAL-2",
             "data": [{"kind": "rag", "name": "kb"}], "prompt": "secret plan"}
         out = runtime.job_scope(7)

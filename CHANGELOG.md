@@ -3,6 +3,13 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.12.1 · 2026-12-04
+
+- **The deadlock between the gateway and the agent-server that took terra down is fixed** (clodia-platform#798).
+  - **Cause:** both servers called each other with synchronous HTTP on their event loops. The gateway read a job record from the agent-server (15 s timeout) while the agent-server's `/api/gate/pending`, polled by the web UI, waited on the gateway.
+  - **Gateway:** the job read now times out after 3 s, and the cache lives 10 s. On the loop, a record known for less than a minute is served and refreshed in a thread; an older one is read live and still fails closed.
+  - **agent-server:** the gate routes call the gateway from a thread.
+
 ## 0.12.0 · 2026-12-03
 
 - **One data root for the native app: part 1 of clodia-platform#750.**

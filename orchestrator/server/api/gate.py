@@ -83,6 +83,9 @@ def _gw_base() -> str:
 
 
 def _gw(method: str, path: str, principal: str, json: dict | None = None):
+    # Blocking: from an async route, always through `asyncio.to_thread`. A
+    # call on the event loop froze the agent-server while the gateway, itself
+    # waiting on the agent-server, could not answer (terra, 4 Dec 2026).
     # The agent-server's OWN call: the gateway requires the signed service role
     # on its internal routes (clodia-platform#584) — an agent's runtime token,
     # which carries `agent: clodia` too, no longer passes.
@@ -340,7 +343,7 @@ async def pending(request: Request):
     principal = _principal_from_request(request)
     if not principal:
         return JSONResponse({"error": "unauthorized"}, status_code=401)
-    r = _gw("GET", "/pending", principal)
+    r = await asyncio.to_thread(_gw, "GET", "/pending", principal)
     if r.status_code >= 400:
         return JSONResponse({"requests": []})
     corpo = r.json() or {}
@@ -533,10 +536,10 @@ async def approve(request: Request):
     _pendenti_prima: list[dict] | None = None
     if ricorda != "once":
         try:
-            _pendenti_prima = _pending_requests(principal, agent, instance, verb)
+            _pendenti_prima = await asyncio.to_thread(_pending_requests, principal, agent, instance, verb)
         except _Unavailable:
             _pendenti_prima = None
-    r = _gw("POST", "/grant", principal, grant_body)
+    r = await asyncio.to_thread(_gw, "POST", "/grant", principal, grant_body)
     LOG.info("gate approve %s@%s:%s da %s (jti=%s, remember=%s) → %s", agent,
              instance, verb, principal, cap.get("jti"), ricorda, r.status_code)
     if modified and r.status_code == 200 and not _correction_confirmed(r, modified):
@@ -577,7 +580,7 @@ async def approve(request: Request):
             _pendenti = _pendenti_prima
         else:
             try:
-                _pendenti = _pending_requests(principal, agent, instance, verb)
+                _pendenti = await asyncio.to_thread(_pending_requests, principal, agent, instance, verb)
             except _Unavailable:
                 _pendenti = []
         _stanze = {f"{s[0]}/{s[1]}" for s in
@@ -597,13 +600,13 @@ async def approve(request: Request):
                 # source approved «always» goes into the INGRESS list, not the
                 # egress one (clodia-platform#569).
                 _dir = verb.split(":", 1)[0]
-                rr = _gw("POST", "/allow", principal,
+                rr = await asyncio.to_thread(_gw, "POST", "/allow", principal,
                          {"verb": verb, "direction": _dir, "scope": dove})
             else:
                 # A rule (#693): the gateway decides which cells the gate has
                 # and writes the A·V·R·Q tuple — the seed or `*`, the verb,
                 # the exact targets of the gate, at the level that asked.
-                rr = _gw("POST", "/remember", principal,
+                rr = await asyncio.to_thread(_gw, "POST", "/remember", principal,
                          {"verb": verb, "agent": agent if chi == "seed" else "*",
                           "scope": dove, "by": principal})
             # `remembered` si scrive SEMPRE, anche in caso di errore. Lasciarlo
@@ -661,7 +664,7 @@ async def deny(request: Request):
     rifiuto = await asyncio.to_thread(_standing_error, principal, agent, instance, verb)
     if rifiuto is not None:
         return rifiuto
-    r = _gw("POST", "/deny", principal,
+    r = await asyncio.to_thread(_gw, "POST", "/deny", principal,
             {"agent": agent, "instance": instance, "verb": verb})
     if r.status_code == 200:
         await asyncio.to_thread(_post_outcome, body.get("chat"), principal,
