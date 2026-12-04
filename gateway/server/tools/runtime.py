@@ -39,8 +39,8 @@ def _paired_headers() -> dict[str, str]:
     return {"X-Orchestrator-Secret": condiviso} if condiviso else {}
 
 
-def _get(path: str):
-    with httpx.Client(timeout=_TIMEOUT) as c:
+def _get(path: str, timeout: httpx.Timeout | None = None):
+    with httpx.Client(timeout=timeout or _TIMEOUT) as c:
         r = c.get(f"{AGENT_SERVER_URL}{path}", headers=_paired_headers())
         # Il motivo del backend invece di metodo + URL (clodia-platform#297).
         # `policy_deny=False`: queste rotte sono metadati anonimi e non
@@ -294,12 +294,18 @@ def agents() -> dict:
     return {"count": len(out), "agents": out}
 
 
+#: Reading a job record is on the path of a data call, sometimes on the event
+#: loop: a short read keeps a slow agent-server from freezing the gateway
+#: (terra, 4 Dec 2026: 15 s reads on the loop, both servers waiting on each other).
+_JOB_TIMEOUT = httpx.Timeout(connect=1.0, read=3.0, write=3.0, pool=1.0)
+
+
 def job_scope(job_id: int) -> dict:
     """One agentic job as a DATA scope (clodia-platform#670): its `agent`,
     `mode`, declared `tier` and imported `data`, read live from the
     agent-server so that an import removed by the owner is out at once. A
     `topic_trigger` job answers 404: it runs in its topic, not as a scope."""
-    data = _get(f"/clodia/jobs/{int(job_id)}")
+    data = _get(f"/clodia/jobs/{int(job_id)}", timeout=_JOB_TIMEOUT)
     if not isinstance(data, dict):
         raise ValueError(f"job {job_id}: risposta non valida")
     return {k: data.get(k) for k in ("id", "agent", "mode", "tier", "data", "enabled")}
