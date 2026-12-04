@@ -3,6 +3,20 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.12.2 · 2026-12-04
+
+- **The courier's mail post now reads (owner's format):**
+  ```
+  📧 Mittente: …
+  Oggetto: …
+  Sintesi: …
+  Allegati: …
+  ```
+  - Each element is its own paragraph. The web UI used to join the old lines into one block.
+  - The summary covers the text and, separately, the attachments, from their names.
+  - An unauthenticated sender carries «⚠️ NON autenticato» on the Mittente line.
+  - **Removed from the post:** date, recipient, file paths and the mailbox id. The mail's text, the `.eml` and the attachments are still saved in the topic as before.
+
 ## 0.12.1 · 2026-12-04
 
 - **The deadlock between the gateway and the agent-server that took terra down is fixed** (clodia-platform#798).

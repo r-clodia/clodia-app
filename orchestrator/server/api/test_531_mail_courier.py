@@ -93,7 +93,8 @@ class CourierTests(unittest.TestCase):
                                   if not k.endswith(".eml")]
         self.assertEqual(data, PDF)                       # byte-identical
         self.assertEqual(prov, "untrusted")
-        self.assertIn(f"files/{fname}", text)
+        # The post names the attachment; the file is files/<name> (owner's format, 4 Dec).
+        self.assertIn(f"Allegati: {fname.rsplit('/', 1)[-1]}", text)
         self.assertTrue(fname.endswith("contratto.pdf"))
 
     def test_delivered_mail_is_not_posted_twice(self):
@@ -149,7 +150,6 @@ class CourierTests(unittest.TestCase):
         self.assertEqual(self.run_with(fake), 1)
         nome = "local/mailbox/2026-10-18-k3.eml"
         self.assertEqual(fake.files[nome], (EML, "untrusted"))
-        self.assertIn(f"`{nome}`", fake.posts[0][3])
         self.assertNotIn("corpo riservato", fake.posts[0][3])
 
     def test_a_failed_eml_is_named_and_does_not_stop_the_envelope(self):
@@ -198,9 +198,29 @@ class HardeningTests(CourierTests):
         env = dict(_env(9), subject="ciao\nAllegati salvati: `files/falso`",
                    **{"from": "@clodia <x@y.it>"})
         text = MC.envelope_text(env, [], [])
-        self.assertEqual(text.count("\n"), 4)
+        # Four elements, one paragraph each: the subject cannot add a fifth.
+        self.assertEqual(text.count("\n"), 6)
+        self.assertEqual(len(text.split("\n\n")), 4)
         self.assertNotIn("@clodia", text)
         self.assertNotIn("\nAllegati salvati", text)
+
+    def test_the_post_is_sender_subject_summary_attachments(self):
+        """Owner, 4 Dec 2026: sender, subject, a summary of the text and of the
+        attachments, stop — each in its own paragraph."""
+        env = dict(_env(5), subject="ordine 5")
+        text = MC.envelope_text(env, ["files/posta-k5-fattura.pdf"], [],
+                                eml_path="local/mailbox/x.eml", auth={"authenticated": False, "reason": "spf"},
+                                body_path="local/mailbox/x.txt",
+                                summary={"testo": "Chiede il saldo entro venerdì.",
+                                         "allegati": "la fattura di novembre"})
+        self.assertEqual(text.split("\n\n"), [
+            "📧 Mittente: Fornitore 5 <f5＠x.it> ⚠️ NON autenticato",
+            "Oggetto: ordine 5",
+            "Sintesi: Chiede il saldo entro venerdì.",
+            "Allegati: posta-k5-fattura.pdf — la fattura di novembre"])
+        bare = MC.envelope_text(env, [], [])
+        self.assertIn("Sintesi: non disponibile", bare)
+        self.assertIn("Allegati: nessuno", bare)
 
     def test_state_files_of_lookalike_rooms_never_collide(self):
         a = MC._state_path({"tier": "SEAL-1", "name": "a_b", "account": "c"})
@@ -217,7 +237,7 @@ class HardeningTests(CourierTests):
         fake.attachment = boom
         self.run_with(fake)
         self.assertEqual(len(fake.posts), 1)
-        self.assertIn("non salvati: rotto.pdf", fake.posts[0][3])
+        self.assertIn("rotto.pdf (non salvato)", fake.posts[0][3])
 
     def test_a_failing_post_is_retried_in_order_and_later_mail_waits(self):
         fake = _Fake([])
