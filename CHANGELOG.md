@@ -3,6 +3,13 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.8 · 2026-12-05
+
+- **Hotfix for terra (branch `release/0.8.x`): the gateway ↔ agent-server deadlock** (clodia-platform#798, fixed on main in 0.12.1).
+  - **Gateway:** the job read times out after 3 s and is cached for 10 s. On the loop, a recent record is served and refreshed in a thread.
+  - **agent-server:** the gate routes call the gateway from a thread.
+  - Nothing else changes from 0.8.7.
+
 ## 0.8.7 · 2026-12-03
 
 - **The Email chip opens the room's senders and recipients** (clodia-platform#790). A room with no connected mailbox has only the room-wide Email capability. Its chip opened «Connetti»; now it opens the same mail lists as the ✉️ mailbox chips, with the same icon.

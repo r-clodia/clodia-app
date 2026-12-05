@@ -257,8 +257,54 @@ def job_id(scope: str | None) -> int | None:
 #: A few seconds of memory per job: every data call of a turn reads the job,
 #: and the job record lives in the agent-server. Short enough that an import
 #: removed by the owner is out before the next turn; an error is never cached.
-_JOB_TTL = 2.0
+_JOB_TTL = 10.0
+#: On the event loop a record this recent is served while a thread refreshes
+#: it: the loop never waits on the agent-server for a job it already knows
+#: (terra, 4 Dec 2026 — the gateway froze on these reads while the
+#: agent-server, waiting on the gateway, could not answer them).
+_JOB_STALE_ON_LOOP = 60.0
 _job_cache: dict[int, tuple[float, dict]] = {}
+_job_refreshing: set[int] = set()
+
+
+def _on_event_loop() -> bool:
+    import asyncio
+    try:
+        asyncio.get_running_loop()
+        return True
+    except RuntimeError:
+        return False
+
+
+def _fetch_job(jid: int) -> dict:
+    import time as _time
+    try:
+        from .tools import runtime
+        job = runtime.job_scope(jid)
+    except Exception as e:  # noqa: BLE001 — fail closed
+        raise PermissionError(f"job {jid} non leggibile: {type(e).__name__}") from e
+    if not isinstance(job, dict):
+        raise PermissionError(f"job {jid} non leggibile")
+    _job_cache[jid] = (_time.monotonic(), job)
+    return job
+
+
+def _refresh_in_background(jid: int) -> None:
+    if jid in _job_refreshing:
+        return
+    _job_refreshing.add(jid)
+
+    def run():
+        try:
+            _fetch_job(jid)
+        except PermissionError:
+            # The next call sees the stale entry age out and fails closed.
+            pass
+        finally:
+            _job_refreshing.discard(jid)
+
+    import threading
+    threading.Thread(target=run, name=f"job-refresh-{jid}", daemon=True).start()
 
 
 def _job(jid: int) -> dict:
@@ -268,15 +314,10 @@ def _job(jid: int) -> dict:
     hit = _job_cache.get(jid)
     if hit and now - hit[0] < _JOB_TTL:
         return hit[1]
-    try:
-        from .tools import runtime
-        job = runtime.job_scope(jid)
-    except Exception as e:  # noqa: BLE001 — fail closed
-        raise PermissionError(f"job {jid} non leggibile: {type(e).__name__}") from e
-    if not isinstance(job, dict):
-        raise PermissionError(f"job {jid} non leggibile")
-    _job_cache[jid] = (now, job)
-    return job
+    if hit and now - hit[0] < _JOB_STALE_ON_LOOP and _on_event_loop():
+        _refresh_in_background(jid)
+        return hit[1]
+    return _fetch_job(jid)
 
 
 def job_tier(job: dict) -> str:
