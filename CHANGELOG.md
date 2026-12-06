@@ -3,6 +3,22 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.22.0 · 2026-12-06
+
+- **Built-in RAG, part 2 of clodia-platform#769, which closes it.**
+  - **Routing through the gateway.**
+    - The orchestrator's responder routing embeds messages through the gateway's new `GET /internal/rag/embed_route` (service role only). It answers 503 until built-in RAG is on and its model is ready, and the routing then falls back to rank.
+    - Knowledge-base titles come from `rag_store.list_documents`.
+    - `EU_RAG_SEARCH_URL` is gone from the orchestrator, and nothing there calls rag-search any more.
+  - **Settings (admin).**
+    - New routes: `GET /tools/rag/status`, `POST /tools/rag/enable` (`{enabled}`; turning it on fetches the model in the background), `POST /tools/rag/remotes` (`{id, url, collections, token?}`; the token goes to the vault as `rag_remote_<id>`), and `DELETE /tools/rag/remotes/{id}`.
+    - The Settings page has a new "RAG" card.
+  - **CLI.**
+    - `cli.py rag import-jsonl <file>…` re-embeds a rag-search `/export` dump. It keeps the tier, the document fields and the chunk order, ignores the dump's vectors, and skips documents already imported. #758 uses it on terra.
+    - `cli.py rag reembed [--collection X]` recomputes vectors made with another model.
+  - **Removed.** `gateway/services/rag-search` and its exception in `check_versions.py`.
+  - **Async handlers.** The `/internal/rag/*` handlers now run their synchronous work off the event loop.
+
 ## 0.21.0 · 2026-12-06
 
 - **Built-in RAG in the gateway: part 1 of clodia-platform#769.** It runs on SQLite + sqlite-vec, with embeddings from multilingual-e5-small through ONNX Runtime and no torch.

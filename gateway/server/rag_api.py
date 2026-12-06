@@ -11,6 +11,8 @@ rotta, non un grant per-risorsa.
 
   GET /internal/rag/collections   → {"collections": [...]}  (eu_corpus.collections(), non filtrato)
   GET /internal/rag/documents?collection=X → {"documents": [...]} (eu_corpus.list_documents)
+  GET /internal/rag/embed_route?text=&role=query|passage → {vector, dim, model}
+      (#769: the orchestrator's responder routing, which called rag-search)
 
 La seconda è il contenuto della prima: una collection con «12 documenti» e
 nessun modo di sapere QUALI non si può amministrare — si vede il conteggio di
@@ -23,6 +25,7 @@ editing a collection are a person's actions on the Databases page, behind
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from starlette.requests import Request
@@ -56,7 +59,7 @@ async def list_collections(request: Request):
     if err:
         return err
     try:
-        data = eu_corpus.collections()
+        data = await asyncio.to_thread(eu_corpus.collections)
     except RuntimeError as e:
         # Servizio eu-rag-search irraggiungibile: un errore infra, non
         # un'assenza di dati — la UI deve poterli distinguere.
@@ -82,13 +85,48 @@ async def list_documents(request: Request):
     if collection.startswith("topic-") and not _sees_topic_indexes(request):
         return JSONResponse({"error": "indice di un topic: riservato"}, status_code=403)
     try:
-        data = eu_corpus.list_documents(collection)
+        data = await asyncio.to_thread(eu_corpus.list_documents, collection)
     except RuntimeError as e:
         return JSONResponse({"error": str(e)}, status_code=502)
     return JSONResponse(data)
 
 
+#: Longest text the routing embeds: a message, not a document.
+_MAX_EMBED_CHARS = 2000
+
+
+async def embed_route(request: Request):
+    """The vector of a message (`role=query`) or of a routing profile piece
+    (`role=passage`), multilingual-e5-small (#769). 503 until built-in RAG is
+    on and its model ready: the orchestrator then routes by rank."""
+    agent, err = _authorize(request)
+    if err:
+        return err
+    if (request.state.rag_payload or {}).get("role") != _service_role():
+        return JSONResponse({"error": "solo l'agent-server"}, status_code=403)
+    text = (request.query_params.get("text") or "").strip()[:_MAX_EMBED_CHARS]
+    role = request.query_params.get("role") or "query"
+    if not text or role not in ("query", "passage"):
+        return JSONResponse({"error": "text e role (query|passage) richiesti"}, status_code=400)
+    from .rag import embed, model, router
+    if not router.builtin_enabled() or not model.ready():
+        return JSONResponse({"error": f"RAG integrato non pronto ({model.state()})"},
+                            status_code=503)
+    try:
+        vec = await asyncio.to_thread(embed.encode_one, text, role)
+    except embed.ModelNotReady as e:
+        return JSONResponse({"error": str(e)}, status_code=503)
+    return JSONResponse({"vector": [round(float(x), 6) for x in vec], "dim": int(len(vec)),
+                         "model": "e5-small"})
+
+
+def _service_role() -> str:
+    from .pki_mint import ROLE_AGENT_SERVER
+    return ROLE_AGENT_SERVER
+
+
 routes = [
     Route("/internal/rag/collections", list_collections, methods=["GET"]),
     Route("/internal/rag/documents", list_documents, methods=["GET"]),
+    Route("/internal/rag/embed_route", embed_route, methods=["GET"]),
 ]

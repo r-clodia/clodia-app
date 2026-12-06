@@ -19,7 +19,7 @@ All data lives under `CLODIA_HOME`: `~/Library/Application Support/Clodia` on ma
 | `spawns/<id>/` | `spawns` | `/datadir/spawns` | orchestrator, spawn, gateway (transfers) | that spawn, orchestrator |
 | `transfers/` | `transfers` | `/shared` | gateway, orchestrator | gateway, orchestrator |
 | `logs/` | `logs` | `/datadir/logs` | each process its own file | the person, `logs.tail` |
-| `rag/` | `rag` | — | gateway (#769) | gateway |
+| `rag/` (`rag.db`, `models/`) | `rag` | — (rag-pg: `cli.py rag import-jsonl` of a rag-search `/export` dump, #758) | gateway (#769) | gateway |
 | `run/` (0700) | `run` | — | app, gateway | app, gateway |
 | `cache/` | `cache` | — | gateway | gateway |
 | `.db-snapshots/` | `db_snapshots` | `/datadir/.db-snapshots` | gateway (#761) | gateway |

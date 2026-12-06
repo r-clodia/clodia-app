@@ -1,6 +1,0 @@
-fastapi
-uvicorn
-psycopg[binary]
-pypdf
-sentence-transformers
-python-multipart

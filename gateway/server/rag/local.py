@@ -421,3 +421,59 @@ def reembed(collection: str | None = None, log=lambda *_: None) -> dict:
         done[name] = len(rows)
         log(f"{name}: {len(rows)} chunk")
     return done
+
+
+# -- import from rag-search ----------------------------------------------------------
+def import_rows(rows, log=lambda *_: None) -> dict:
+    """rag-search `/export` rows (JSONL: collection, document, chunk) → this
+    store, RE-EMBEDDED: the dump's `embedding` is ignored (another model).
+    Keeps the collection tier, the document fields (status, provenance,
+    source, URL, hash, date) and each chunk's text, section, page and ordinal.
+    Idempotent per (collection, name, version): a document already here is
+    skipped. `{collection: {documents, chunks, skipped}}`."""
+    tiers: dict[str, str] = {}
+    docs: dict[tuple, dict] = {}
+    chunks: dict[tuple, list] = {}
+    current = None
+    for row in rows:
+        kind = row.get("type")
+        if kind == "collection":
+            current = str(row["name"])
+            tiers[current] = str(row.get("tier") or "SEAL-0")
+        elif kind == "document":
+            if current is None:
+                raise ValueError("dump: un documento prima della sua collection")
+            docs[(current, row["id"])] = row
+        elif kind == "chunk":
+            if current is None:
+                raise ValueError("dump: un chunk prima della sua collection")
+            chunks.setdefault((current, row["document_id"]), []).append(row)
+    out: dict[str, dict] = {c: {"documents": 0, "chunks": 0, "skipped": 0} for c in tiers}
+    for col, tier in tiers.items():
+        create_collection(col, tier)
+    with _db() as conn:
+        have = set(conn.execute("SELECT collection, name, version FROM documents").fetchall())
+    for (col, did), d in docs.items():
+        key = (col, str(d["name"]), str(d["version"]))
+        if key in have:
+            out[col]["skipped"] += 1
+            continue
+        items = sorted(chunks.get((col, did), []),
+                       key=lambda c: (c.get("ordinal") is None, c.get("ordinal") or 0, c.get("id") or 0))
+        items = [{"section": c.get("section"), "page": c.get("page"), "ordinal": c.get("ordinal"),
+                  "text": chunking.clean_text(str(c.get("text") or ""))} for c in items]
+        items = [c for c in items if c["text"].strip()]
+        if not items:
+            out[col]["skipped"] += 1
+            continue
+        _store(col, key[1], key[2], items, digest=d.get("hash") or "", url=d.get("source_url"),
+               provenance=d.get("provenance") or "trusted", source=d.get("source"),
+               tier=tier, supersede=False)
+        with _write, _db() as conn:
+            conn.execute("UPDATE documents SET status=?, ingested_at=coalesce(?, ingested_at) "
+                         "WHERE collection=? AND name=? AND version=?",
+                         (d.get("status") or "active", d.get("ingested_at"), *key))
+        out[col]["documents"] += 1
+        out[col]["chunks"] += len(items)
+        log(f"{col}: {key[1]} {key[2]} ({len(items)} chunk)")
+    return out

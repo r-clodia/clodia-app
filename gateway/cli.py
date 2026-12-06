@@ -13,7 +13,40 @@ from server import __version__  # noqa: E402
 POLICY_PATH = TOOL_ROOT / "POLICY.md"
 
 
+def rag_main(argv: list[str]) -> int:
+    """`cli.py rag import-jsonl <file>…` and `cli.py rag reembed [--collection X]`
+    (clodia-platform#769). They need the model downloaded (enable built-in RAG
+    first) and `CLODIA_HOME`."""
+    import json
+    p = argparse.ArgumentParser(prog="cli.py rag", description="The built-in RAG engine.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    imp = sub.add_parser("import-jsonl", help="re-embed a rag-search /export dump")
+    imp.add_argument("files", nargs="+")
+    re_ = sub.add_parser("reembed", help="recompute vectors made with another model")
+    re_.add_argument("--collection")
+    args = p.parse_args(argv)
+    from server.rag import local, model
+    if not model.ready():
+        print(f"modello non pronto ({model.state()}): abilita il RAG integrato prima",
+              file=sys.stderr)
+        return 2
+    if args.cmd == "import-jsonl":
+        def rows():
+            for path in args.files:
+                with open(path, encoding="utf-8") as f:
+                    for line in f:
+                        if line.strip():
+                            yield json.loads(line)
+        out = local.import_rows(rows(), log=lambda m: print(m, file=sys.stderr))
+    else:
+        out = local.reembed(args.collection, log=lambda m: print(m, file=sys.stderr))
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["rag"]:
+        return rag_main(sys.argv[2:])
     p = argparse.ArgumentParser(
         prog="mcp-tools-server",
         description="MCP stdio server exposing controlled tools to Clodia-family agents.",

@@ -3305,6 +3305,37 @@ export async function restoreTest(opts: RequestOptions = {}): Promise<{ ok: bool
 	return apiPost('/tools/backup/restore-test', {}, opts);
 }
 
+// ── Built-in RAG (clodia-platform#769) ─────────────────────────────────────
+export interface RagRemote {
+	id: string;
+	url: string;
+	collections: string[];
+	/** Only whether a token is stored: its value never leaves the gateway. */
+	token: 'present' | 'absent';
+	ok?: boolean;
+}
+export interface RagStatus {
+	builtin: boolean;
+	model: 'ready' | 'downloading' | 'error' | 'absent';
+	model_error?: string | null;
+	model_id?: string | null;
+	remotes: RagRemote[];
+}
+export async function getRagStatus(opts: RequestOptions = {}): Promise<RagStatus> {
+	return apiGet<RagStatus>('/tools/rag/status', opts);
+}
+export async function setRagBuiltin(enabled: boolean, opts: RequestOptions = {}): Promise<RagStatus> {
+	return apiPost<RagStatus>('/tools/rag/enable', { enabled }, opts);
+}
+export async function setRagRemote(body: {
+	id: string; url: string; collections: string[]; token?: string;
+}, opts: RequestOptions = {}): Promise<RagStatus> {
+	return apiPost<RagStatus>('/tools/rag/remotes', body, opts);
+}
+export async function removeRagRemote(id: string, opts: RequestOptions = {}): Promise<RagStatus> {
+	return apiDelete<RagStatus>(`/tools/rag/remotes/${encodeURIComponent(id)}`, opts);
+}
+
 /** The Google OAuth flow is google-pack's gateway component's: its routes
  *  `/tools/google-pack/{app,auth,connect}` (clodia-platform#558), reached
  *  directly since the gateway's `/tools/google/*` aliases were removed

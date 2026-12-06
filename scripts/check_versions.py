@@ -83,7 +83,7 @@ def check(root):
                         m = re.match(r"\s*ARG\s+UV_VERSION=(\S+)", line)
                         if m and m.group(1) != versions["uv"]["version"]:
                             report(path, versions["uv"]["version"], m.group(1), line=i)
-                elif path.as_posix() != "gateway/services/rag-search/Dockerfile":
+                else:
                     for i, line in enumerate(read(path).splitlines(), 1):
                         if re.match(r"\s*FROM\s+(?:--platform=\S+\s+)?(?:python|node):", line, re.I):
                             report(path, "no Python or Node Docker base", line.strip(), line=i)
