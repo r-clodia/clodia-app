@@ -145,8 +145,9 @@ _WARNED = {"done": False}
 
 
 def data_dir() -> Path:
-    """The gateway's own subtree (#750): `mcp-sandbox/` lives under it."""
-    return _paths.gateway_root()
+    """The data root (#750): `mcp-sandbox/` sits there, not under the 0700
+    `gateway/`, because the sandbox uids traverse to their homes."""
+    return _paths.home()
 
 
 def mode() -> str:

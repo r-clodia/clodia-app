@@ -152,9 +152,12 @@ _LEGACY_DIRS = {
     "pki": pki_public,
     "clodia-vault": gateway_vault,
     ".db-snapshots": db_snapshots,
+    # The Linux uid sandbox of MCP backends (container era, replaced in phase 2):
+    # its uids traverse to their homes, which `gateway/` (0700) would forbid.
+    "mcp-sandbox": lambda: home() / "mcp-sandbox",
 }
 #: Gateway-owned directories of the old datadir: they move under `gateway/`.
-_LEGACY_GATEWAY = frozenset({"datastores", "deleted", "migrations", "services", "mcp-sandbox",
+_LEGACY_GATEWAY = frozenset({"datastores", "deleted", "migrations", "services",
                              "audit", "backups", "components"})
 #: Single files of the old datadir that are gateway state.
 _LEGACY_GATEWAY_STATE = frozenset({"human-mcp-grants.json", "proxy-assertions.json",

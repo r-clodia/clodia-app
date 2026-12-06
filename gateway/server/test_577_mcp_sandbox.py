@@ -95,7 +95,7 @@ class AllocationTests(unittest.TestCase):
 
     def test_the_map_is_root_only(self):
         mcp_sandbox._allocate("uid", "backend:a")
-        mode = os.stat(Path(self.d) / "gateway" / "mcp-sandbox" / "uids.json").st_mode & 0o777
+        mode = os.stat(Path(self.d) / "mcp-sandbox" / "uids.json").st_mode & 0o777
         self.assertEqual(0o600, mode)
 
 
@@ -243,7 +243,7 @@ class SandboxedProcessTests(_Base):
         super().setUp()
         # /datadir is 0755 in the container: the sandbox uid traverses it.
         os.chmod(self.root, 0o755)
-        for k, v in {"CLODIA_MCP_SANDBOX": "on"}.items():
+        for k, v in {"CLODIA_HOME": str(self.root), "CLODIA_MCP_SANDBOX": "on"}.items():
             p = patch.dict(os.environ, {k: v})
             p.start()
             self.addCleanup(p.stop)
