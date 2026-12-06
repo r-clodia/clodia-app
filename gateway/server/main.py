@@ -1381,7 +1381,8 @@ _PACKS_TOOLS: list[Tool] = [
                       "(packs/_env/<pack>/node, clodia-platform#753). Non è shell libera: "
                       "accetta solo spec package/versione validate; gli script npm non "
                       "girano. Usa solo valori provenienti da `requires.npm` del "
-                      "manifest curated."),
+                      "manifest curated. `packages: []` ricostruisce l'ambiente del pack "
+                      "solo da ciò che dichiara (es. i sorgenti `requires.node_git`)."),
          inputSchema={"type": "object", "properties": {
              "pack": {"type": "string"},
              "packages": {"type": "array", "items": {"type": "string"}}},

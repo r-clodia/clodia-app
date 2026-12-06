@@ -458,10 +458,16 @@ def _install_extra(pack: str, kind: str, specs: list[str]) -> dict:
 
 
 def install_pip(pack: str, packages: list[str]) -> dict:
+    """`packages: []` builds the pack's env from what it declares only (a pack
+    whose sole dependency is a `requires.node_git` source, #763)."""
+    if not packages:
+        return {**install_pack_env(pack), "packages": []}
     return _install_extra(pack, "pip", _validate_specs(packages, _PIP_SPEC, "pip"))
 
 
 def install_npm(pack: str, packages: list[str]) -> dict:
+    if not packages:
+        return {**install_pack_env(pack), "packages": []}
     return _install_extra(pack, "npm", _validate_specs(packages, _NPM_SPEC, "npm"))
 
 

@@ -16,7 +16,7 @@ The environments live under `packs/_env/<pack>/`, where `<pack>` is the pack nam
 
 ## What goes in
 
-For every plugin listed in `packs/<pack>/pack.yaml`, the env includes:
+For every plugin listed in `packs/<pack>/pack.yaml`, the env includes the following. Each plugin declares its `requires` in its own manifest (`.claude-plugin/plugin.json` or `plugin.yaml`), and the import keeps `requires` as it is:
 
 - `requires.pip` and `mcp/requirements.txt`, merged;
 - `requires.npm`, installed with `--omit=dev --ignore-scripts`;
@@ -28,6 +28,7 @@ A plugin with a `python`/`python3` stdio server that does not declare `mcp` gets
 
 - **At gateway start, in the background.** The gateway builds every pack whose fingerprint changed, deletes the environments of packs that are no longer installed, and deletes the shared runtime used before #753 (`packs/_runtime`).
 - **On `packs.install_pip` / `packs.install_npm`.** The `pack` argument is required. The orchestrator's pack setup passes all of a pack's packages in one call.
+- **With `packages: []`.** The env is rebuilt from the declarations only. The pack setup uses this when a pack declares `requires.node_git` and no npm package (#763).
 
 A build that fails leaves the previous environment in place.
 

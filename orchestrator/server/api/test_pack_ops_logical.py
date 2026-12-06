@@ -80,6 +80,43 @@ class PipNpmTests(unittest.TestCase):
         self.assertEqual([g["package"] for g in out["gaps"]], ["a", "b"])
 
 
+class NodeGitTests(unittest.TestCase):
+    def test_a_node_git_source_alone_builds_the_env(self):
+        """#763: it-pack has no npm package, only a pinned git source."""
+        chiamate = []
+        def _npm(arguments):
+            chiamate.append(arguments)
+            return (200, {"result": {"ok": True}})
+        src = {"name": "drawio-mcp", "repo": "jgraph/drawio-mcp", "ref": "a" * 40,
+               "path": "mcp-app-server"}
+        with patch.object(pol.gateway_pdp, "gw_tool",
+                          side_effect=_gw({"packs.install_npm": _npm})):
+            out = pol.run_logical_setup("it-pack", {"requires": {"node_git": [src]}}, "davide")
+        self.assertEqual(chiamate, [{"pack": "it-pack", "packages": []}])
+        self.assertEqual(out["done"], ["node_git:drawio-mcp"])
+
+    def test_with_npm_packages_the_npm_call_already_builds_it(self):
+        chiamate = []
+        def _npm(arguments):
+            chiamate.append(arguments)
+            return (200, {"result": {"ok": True}})
+        with patch.object(pol.gateway_pdp, "gw_tool",
+                          side_effect=_gw({"packs.install_npm": _npm})):
+            pol.run_logical_setup("p", {"requires": {"npm": ["x"],
+                                                     "node_git": [{"name": "y"}]}}, "davide")
+        self.assertEqual(chiamate, [{"pack": "p", "packages": ["x"]}])
+
+
+class PluginRequiresTests(unittest.TestCase):
+    def test_node_git_survives_the_plugin_import(self):
+        from server.api import plugin_import
+        out = plugin_import._sanitize_requires({
+            "pip": ["mcp"], "node_git": [{"name": "d", "repo": "o/r", "ref": "a" * 40,
+                                          "path": "srv", "extra": "dropped"}, "junk"]})
+        self.assertEqual(out["node_git"], [{"name": "d", "repo": "o/r", "ref": "a" * 40,
+                                            "path": "srv"}])
+
+
 class BinChecksTests(unittest.TestCase):
     def test_a_found_binary_is_done_not_installed(self):
         """check_command è READ-ONLY: un binario mancante non si installa da

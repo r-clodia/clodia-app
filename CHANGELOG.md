@@ -3,6 +3,19 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.20.0 · 2026-12-06
+
+- **drawio-mcp as a Node stdio backend of it-pack: the clodia-app part of clodia-platform#763.**
+  - **`requires.node_git` survives the plugin import.** `plugin.json` or `plugin.yaml` keeps `requires.node_git`, which was dropped before.
+  - **Pack setup.** When a pack declares `node_git` and no npm package, the setup calls `packs.install_npm` with `packages: []`. That call builds the pack's environment from its declarations, so the Update installs the server.
+  - **New test.** `test_drawio_stdio.py` installs jgraph/drawio-mcp `mcp-app-server` 1.1.1, pinned to `3398377f`, through `requires.node_git`. It then starts the server through the gateway's stdio path and checks four things:
+    - stdout carries only JSON-RPC;
+    - the tool names match the 1.0.6 list that terra runs (`testdata/drawio-tools-1.0.6.json`: `create_diagram`, `search_shapes`, `get_drawio_reference`);
+    - `search_shapes` returns styles;
+    - `create_diagram` returns the input cells.
+  - **Timing.** A cold start up to the end of `create_diagram` takes 0.48 s on the reference Mac, so there is no keep-alive.
+  - **terra README.** It now notes that drawio-mcp is no longer a service in the native app.
+
 ## 0.19.0 · 2026-12-06
 
 - **Each pack has its own environment: part 2 of clodia-platform#753, which closes it.** Details are in `docs/pack-envs.md`.

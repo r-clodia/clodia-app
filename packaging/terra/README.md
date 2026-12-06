@@ -12,7 +12,9 @@ volumes and data stay as they are; only the source of the code changes:
 | webui | image built from `repos/clodia-web` | image `clodia-webui-app` built from `clodia-app/web` |
 
 The rest of the stack (rag-pg, rag-search, ingress, egress-proxy, drawio-mcp,
-whatsapp) is not touched.
+whatsapp) is not touched. In the native app `drawio-mcp` is no longer a
+service: it-pack ≥ 0.26.0 runs it as a stdio backend from the pack's own Node
+prefix (clodia-platform#763). terra keeps the container until #758.
 
 ## Switch
 
