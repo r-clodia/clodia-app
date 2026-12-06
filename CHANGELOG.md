@@ -3,6 +3,19 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.16.0 · 2026-12-06
+
+- **The gateway's internal routes leave the public port: part 1 of clodia-platform#751.**
+  - **Gateway split.** With `CLODIA_GATEWAY_INTERNAL_SOCKET` set (the desktop app), the gateway runs two servers in one event loop.
+    - **TCP port, public:** only `/mcp`, `/tools/*`, `/proxy/token`, `/clodia/delegations*` and `/health`.
+    - **Unix socket, 0600 in a 0700 directory:** the 107 `/internal/*` routes, which the orchestrator uses.
+    - A spawn can no longer reach any internal route over TCP, and `internal_auth` stays as the second check.
+  - **Orchestrator.** `gateway_internal` is the only way to the internal routes: a `requests` session or an httpx client bound to the socket. Without a socket, tests and dev get the plain TCP base and `requests` itself.
+    - **Callers moved:** topics, PDP, providers, RAG, mail courier, audit, PKI mint, native consent, observe, gate, imagegen, git and the rest.
+    - **Guard:** a test fails on a new direct call or on a module deriving the gateway from `CLODIA_TOOLS_MCP_URL`.
+  - **Socket path.** The app passes it to both backends: `<data>/run/gw.sock`, or a private temporary directory when that path is too long for a unix socket.
+  - **Found on the way:** the `observe` handlers (egress whitelist, observations) called the gateway synchronously on the event loop, the class of the 4 Dec deadlock. They now run in a thread.
+
 ## 0.15.0 · 2026-12-06
 
 - **`~/ClodiaShared` is a native folder: part 4 of clodia-platform#750, which closes it.**

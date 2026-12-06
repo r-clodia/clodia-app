@@ -35,6 +35,7 @@ import requests
 from ..colony import pki
 from ..config import data_path
 from . import topics_client
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.mail_courier")
 
@@ -51,7 +52,7 @@ def _base_url() -> str:
     explicit = os.environ.get("CLODIA_TOOLS_MAIL_COURIER_URL")
     if explicit:
         return explicit.rstrip("/")
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -72,7 +73,7 @@ def rooms() -> list[dict]:
     # `indexed=1`: this courier reads message-box rows through the index
     # (#585), so the gateway may offer one per topic. An older courier does
     # not ask, and gets only the rows it can afford (review of #558).
-    r = requests.get(f"{_base_url()}/rooms", headers=_headers(), timeout=_HTTP_TIMEOUT,
+    r = _gwi.http().get(f"{_base_url()}/rooms", headers=_headers(), timeout=_HTTP_TIMEOUT,
                      params={"indexed": "1"})
     r.raise_for_status()
     return list(r.json().get("rooms") or [])
@@ -90,7 +91,7 @@ def envelopes(room: dict, skip: list[str], keys_only: bool = False,
             "skip": list(skip), "keys_only": bool(keys_only), **_tag(room)}
     if only is not None:
         body["only"] = list(only)
-    r = requests.post(f"{_base_url()}/envelopes", headers=_headers(), timeout=_HTTP_TIMEOUT,
+    r = _gwi.http().post(f"{_base_url()}/envelopes", headers=_headers(), timeout=_HTTP_TIMEOUT,
                       json=body)
     r.raise_for_status()
     return r.json()
@@ -101,7 +102,7 @@ def box() -> dict | None:
     search of the colony mailbox. None when the gateway cannot
     give it (older versions, or the search failed)."""
     try:
-        r = requests.post(f"{_base_url()}/box", headers=_headers(), timeout=_HTTP_TIMEOUT,
+        r = _gwi.http().post(f"{_base_url()}/box", headers=_headers(), timeout=_HTTP_TIMEOUT,
                           json={})
     except requests.RequestException as e:
         LOG.warning("mail courier: message-box index unavailable (%s)", type(e).__name__)
@@ -115,7 +116,7 @@ def box() -> dict | None:
 
 def send_mail(body: dict) -> dict:
     """`/internal/mail/courier/send` (#736): `{ok, detail}`."""
-    r = requests.post(f"{_base_url()}/send", headers=_headers(), timeout=_HTTP_TIMEOUT,
+    r = _gwi.http().post(f"{_base_url()}/send", headers=_headers(), timeout=_HTTP_TIMEOUT,
                       json=body)
     if r.status_code != 200:
         try:
@@ -127,7 +128,7 @@ def send_mail(body: dict) -> dict:
 
 
 def attachment(room: dict, email_id: str, filename: str) -> dict:
-    r = requests.post(f"{_base_url()}/attachment", headers=_headers(), timeout=_HTTP_TIMEOUT,
+    r = _gwi.http().post(f"{_base_url()}/attachment", headers=_headers(), timeout=_HTTP_TIMEOUT,
                       json={"tier": room["tier"], "name": room["name"],
                             "account": room["account"], "email_id": str(email_id),
                             "filename": filename, **_tag(room)})
@@ -138,7 +139,7 @@ def attachment(room: dict, email_id: str, filename: str) -> dict:
 def eml(room: dict, email_id: str, key: str = "") -> dict:
     """The whole message (base64) for the topic's `.eml` copy (#576). `key`:
     the envelope's, so the gateway refuses another message under the same id."""
-    r = requests.post(f"{_base_url()}/eml", headers=_headers(), timeout=_HTTP_TIMEOUT,
+    r = _gwi.http().post(f"{_base_url()}/eml", headers=_headers(), timeout=_HTTP_TIMEOUT,
                       json={"tier": room["tier"], "name": room["name"],
                             "account": room["account"], "email_id": str(email_id),
                             "key": str(key or ""), **_tag(room)})

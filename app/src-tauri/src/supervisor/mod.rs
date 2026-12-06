@@ -164,6 +164,21 @@ pub fn child_path(inherited: Option<&str>) -> String {
     parts.join(":")
 }
 
+/// The gateway's internal socket (#751): `<data>/run/gw.sock`, or
+/// `$TMPDIR/clodia-<uid>/gw.sock` when that path is too long for a unix
+/// socket (macOS allows 104 bytes).
+pub fn internal_socket(data_dir: &Path) -> PathBuf {
+    let preferred = data_dir.join("run").join("gw.sock");
+    if preferred.as_os_str().len() <= 100 {
+        return preferred;
+    }
+    #[cfg(unix)]
+    let uid = unsafe { libc::getuid() };
+    #[cfg(not(unix))]
+    let uid = 0;
+    std::env::temp_dir().join(format!("clodia-{uid}")).join("gw.sock")
+}
+
 /// The environment of a child (ADR 0001 §3, issue #749 "Env passed to children").
 pub fn child_env(launch: &Launch, data_dir: &Path, bundle: &Path) -> Vec<(String, String)> {
     vec![
@@ -179,6 +194,8 @@ pub fn child_env(launch: &Launch, data_dir: &Path, bundle: &Path) -> Vec<(String
         // The one data root and the read-only code (#750).
         ("CLODIA_HOME".into(), data_dir.to_string_lossy().into_owned()),
         ("CLODIA_BUNDLE_ROOT".into(), bundle.to_string_lossy().into_owned()),
+        // The gateway's /internal routes, on a unix socket only (#751).
+        ("CLODIA_GATEWAY_INTERNAL_SOCKET".into(), internal_socket(data_dir).to_string_lossy().into_owned()),
     ]
 }
 

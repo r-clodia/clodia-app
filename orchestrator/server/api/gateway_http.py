@@ -179,7 +179,9 @@ class GatewayHTTP:
         if etichette:
             kwargs["headers"] = {**(kwargs.get("headers") or {}), **etichette}
         try:
-            r = requests.request(method, url, **kwargs)
+            # Over the gateway's internal socket when there is one (#751).
+            from . import gateway_internal as _gwi
+            r = _gwi.http().request(method, url, **kwargs)
         except requests.RequestException:
             self._failure()
             raise

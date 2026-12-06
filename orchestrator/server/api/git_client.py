@@ -11,6 +11,8 @@ import os
 import requests
 
 from ..colony import pki
+from ..api import gateway_internal as _gwi
+from . import gateway_internal as _gwi
 
 _PRINCIPAL = os.environ.get("CLODIA_PROVIDER_PRINCIPAL", "clodia")
 _TOKEN_TTL = 300
@@ -21,7 +23,7 @@ def _base_url() -> str:
     explicit = os.environ.get("CLODIA_TOOLS_VAULT_URL")
     if explicit:
         return explicit.rstrip("/")
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -34,7 +36,7 @@ def read_credential(name: str) -> str | None:
         # The agent-server's OWN call: the gateway requires the signed service role
         # on its internal routes (clodia-platform#584) — an agent's runtime token,
         # which carries `agent: clodia` too, no longer passes.
-        r = requests.get(
+        r = _gwi.http().get(
             f"{_base_url()}/{name}",
             headers={"Authorization": "Bearer " + pki.mint_session_token(
                 _PRINCIPAL, ttl_seconds=_TOKEN_TTL, role=pki.ROLE_AGENT_SERVER)},

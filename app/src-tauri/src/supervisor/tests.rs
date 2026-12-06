@@ -79,6 +79,11 @@ fn env_inflight_and_python() {
     let l = Launch { gateway_port: 5001, orchestrator_port: 5002, app_secret: "a".into(), orchestrator_secret: "o".into() };
     let env: std::collections::HashMap<_, _> = child_env(&l, Path::new("/d"), Path::new("/src")).into_iter().collect();
     assert_eq!(env["CLODIA_HOME"], "/d");
+    assert_eq!(env["CLODIA_GATEWAY_INTERNAL_SOCKET"], "/d/run/gw.sock");
+    let long = PathBuf::from(format!("/{}", "x".repeat(120)));
+    assert!(internal_socket(&long).ends_with("gw.sock"));
+    assert!(internal_socket(&long).as_os_str().len() < internal_socket(&long.join("run")).as_os_str().len() + 200);
+    assert!(!internal_socket(&long).starts_with(&long));
     assert_eq!(env["CLODIA_BUNDLE_ROOT"], "/src");
     assert_eq!(env["CLODIA_TOOLS_MCP_URL"], "http://127.0.0.1:5001/mcp/");
     assert_eq!(env["SERVER_HOST"], "127.0.0.1");
@@ -330,6 +335,14 @@ async fn live_native_backends() {
         let text = String::from_utf8_lossy(&out.stdout);
         assert!(text.contains(&format!("127.0.0.1:{port}")), "{text}");
         assert!(!text.contains(&format!("*:{port}")), "{text}");
+    }
+    // #751: no internal route on the public port; the socket is 0600.
+    assert_eq!(local_http("POST", g, "/internal/mint", &[]).await.map(|x| x.0), Some(404));
+    let sock = internal_socket(&dir);
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&sock).expect("the internal socket exists").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{}", sock.display());
     }
     // kill -9 of the orchestrator: restarted.
     let pid = std::process::Command::new("lsof").args(["-t", "-nP", &format!("-iTCP:{o}"), "-sTCP:LISTEN"]).output().unwrap();

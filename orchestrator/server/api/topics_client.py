@@ -16,6 +16,7 @@ import requests
 
 from ..colony import pki
 from .gateway_http import GatewayHTTP
+from ..api import gateway_internal as _gwi
 
 _PRINCIPAL = os.environ.get("CLODIA_PROVIDER_PRINCIPAL", "clodia")
 _TOKEN_TTL = 300
@@ -79,7 +80,7 @@ def _base() -> str:
     explicit = os.environ.get("CLODIA_TOOLS_TOPICS_URL")
     if explicit:
         return explicit.rstrip("/")
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/").rstrip("/")
+    mcp = _gwi.mcp_like().rstrip("/")
     if mcp.endswith("/mcp"):
         mcp = mcp[: -len("/mcp")]
     return f"{mcp}/internal/topics"

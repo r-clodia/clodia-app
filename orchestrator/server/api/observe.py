@@ -11,12 +11,15 @@ agente.
 """
 from __future__ import annotations
 
+import asyncio
+
 import logging
 import os
 
 import requests
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.api.observe")
 router = APIRouter()
@@ -25,19 +28,19 @@ _HTTP_TIMEOUT = 6.0
 
 
 def _gw(path: str, params: dict | None = None):
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/").rstrip("/")
+    mcp = _gwi.mcp_like().rstrip("/")
     base = mcp[: -len("/mcp")] if mcp.endswith("/mcp") else mcp
     secret = (os.environ.get("CLODIA_ORCHESTRATOR_SECRET") or "").strip()
-    return requests.get(f"{base}{path}", params=params or {},
+    return _gwi.http().get(f"{base}{path}", params=params or {},
                         headers={"X-Orchestrator-Secret": secret},
                         timeout=_HTTP_TIMEOUT)
 
 
 def _gw_post(path: str, payload: dict | None = None):
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/").rstrip("/")
+    mcp = _gwi.mcp_like().rstrip("/")
     base = mcp[: -len("/mcp")] if mcp.endswith("/mcp") else mcp
     secret = (os.environ.get("CLODIA_ORCHESTRATOR_SECRET") or "").strip()
-    return requests.post(f"{base}{path}", json=payload or {},
+    return _gwi.http().post(f"{base}{path}", json=payload or {},
                          headers={"X-Orchestrator-Secret": secret},
                          timeout=_HTTP_TIMEOUT)
 
@@ -58,7 +61,7 @@ async def recent(request: Request, since: int = 0):
     if not _principal(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     try:
-        r = _gw("/internal/observations", {"since": int(since or 0)})
+        r = await asyncio.to_thread(_gw, "/internal/observations", {"since": int(since or 0)})
         r.raise_for_status()
         return JSONResponse(r.json())
     except Exception as e:  # noqa: BLE001
@@ -100,7 +103,7 @@ async def whitelist_edit(direction: str, action: str, request: Request):
     if not uri:
         return JSONResponse({"error": "uri richiesto"}, status_code=400)
     try:
-        r = _gw_post(f"/internal/egress/whitelist/{direction}/{action}", {"uri": uri})
+        r = await asyncio.to_thread(_gw_post, f"/internal/egress/whitelist/{direction}/{action}", {"uri": uri})
     except Exception as e:  # noqa: BLE001
         LOG.warning("whitelist %s/%s: gateway irraggiungibile (%s)",
                     direction, action, str(e)[:120])
@@ -117,7 +120,7 @@ async def whitelist(request: Request):
     if not _principal(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     try:
-        r = _gw("/internal/egress/whitelist")
+        r = await asyncio.to_thread(_gw, "/internal/egress/whitelist")
         r.raise_for_status()
         return JSONResponse(r.json())
     except Exception as e:  # noqa: BLE001
@@ -154,7 +157,7 @@ async def whitelist_scope(tier: str, name: str, request: Request):
     except HTTPException as e:
         return JSONResponse({"error": e.detail}, status_code=e.status_code)
     try:
-        r = _gw(f"/internal/egress/whitelist/scope/{tier}/{name}")
+        r = await asyncio.to_thread(_gw, f"/internal/egress/whitelist/scope/{tier}/{name}")
         r.raise_for_status()
         return JSONResponse(r.json())
     except Exception as e:  # noqa: BLE001
@@ -224,7 +227,7 @@ async def whitelist_scope_edit(tier: str, name: str, direction: str, action: str
     if not uri:
         return JSONResponse({"error": "uri richiesto"}, status_code=400)
     try:
-        r = _gw_post(f"/internal/egress/whitelist/scope/{tier}/{name}/{direction}/{action}",
+        r = await asyncio.to_thread(_gw_post, f"/internal/egress/whitelist/scope/{tier}/{name}/{direction}/{action}",
                      {"uri": uri})
     except Exception as e:  # noqa: BLE001
         LOG.warning("whitelist scope %s/%s %s/%s: gateway irraggiungibile (%s)",

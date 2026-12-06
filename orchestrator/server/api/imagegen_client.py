@@ -12,6 +12,7 @@ import os
 import requests
 
 from ..colony import pki
+from ..api import gateway_internal as _gwi
 
 _PRINCIPAL = os.environ.get("CLODIA_PROVIDER_PRINCIPAL", "clodia")
 _TOKEN_TTL = 300
@@ -30,7 +31,7 @@ def _url() -> str:
     explicit = os.environ.get("CLODIA_TOOLS_IMAGEGEN_URL")
     if explicit:
         return explicit
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/").rstrip("/")
+    mcp = _gwi.mcp_like().rstrip("/")
     if mcp.endswith("/mcp"):
         mcp = mcp[: -len("/mcp")]
     return f"{mcp}/internal/imagegen"
@@ -47,7 +48,7 @@ def generate(prompt: str, image_b64: str | None = None) -> bytes:
     if image_b64:
         payload["image_b64"] = image_b64
     try:
-        r = requests.post(_url(), headers={"Authorization": f"Bearer {token}"},
+        r = _gwi.http().post(_url(), headers={"Authorization": f"Bearer {token}"},
                           json=payload, timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise ImageGenError(f"gateway imagegen irraggiungibile: {e}") from e

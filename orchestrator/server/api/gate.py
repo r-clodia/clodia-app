@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 from ..colony import pki
 from . import admin, topics_client
 from .agents import _principal_from_request
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.api.gate")
 router = APIRouter()
@@ -75,7 +76,7 @@ def release_spawn_loans(agent: str, instance: str) -> list[str]:
 
 
 def _gw_base() -> str:
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -91,7 +92,7 @@ def _gw(method: str, path: str, principal: str, json: dict | None = None):
     # which carries `agent: clodia` too, no longer passes.
     token = pki.mint_session_token("clodia", ttl_seconds=_TOKEN_TTL, principal=principal,
                                    role=pki.ROLE_AGENT_SERVER)
-    r = requests.request(method, f"{_gw_base()}{path}",
+    r = _gwi.http().request(method, f"{_gw_base()}{path}",
                          headers={"Authorization": f"Bearer {token}"},
                          json=json, timeout=_HTTP_TIMEOUT)
     return r

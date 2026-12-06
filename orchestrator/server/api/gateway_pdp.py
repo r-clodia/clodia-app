@@ -24,6 +24,7 @@ from ..colony import pki
 from . import admin
 from .agents import _principal_from_request
 from .gateway_http import GatewayHTTP
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.api.gateway_pdp")
 
@@ -39,7 +40,7 @@ _gw_http = GatewayHTTP("pdp")
 
 
 def _gw_base() -> str:
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]

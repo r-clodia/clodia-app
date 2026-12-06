@@ -18,12 +18,14 @@ from fastapi.responses import Response
 
 from . import admin
 from .agents import _principal_from_request
+from ..api import gateway_internal as _gwi
+from . import gateway_internal as _gwi
 
 router = APIRouter(prefix="/api/admin/audit", tags=["audit"])
 
 
 def _base() -> str:
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     return base[: -len("/mcp")] if base.endswith("/mcp") else base
 
@@ -53,7 +55,7 @@ def _clearance_of(who: str) -> str:
 @router.get("/status")
 async def status(request: Request):
     _require_admin(request)
-    async with httpx.AsyncClient(timeout=10) as c:
+    async with _gwi.httpx_async_client(timeout=10) as c:
         r = await c.get(_base() + "/internal/audit/status", headers=_headers())
     if r.status_code != 200:
         raise HTTPException(502, "gateway: stato del registro non disponibile")
@@ -69,7 +71,7 @@ async def export(request: Request):
         body = {}
     payload = {"reader": who, "since": body.get("since"), "until": body.get("until"),
                "purpose": body.get("purpose") or ""}
-    async with httpx.AsyncClient(timeout=120) as c:
+    async with _gwi.httpx_async_client(timeout=120) as c:
         r = await c.post(_base() + "/internal/audit/export", json=payload, headers=_headers())
     if r.status_code != 200:
         raise HTTPException(r.status_code if r.status_code < 500 else 502, r.text[:300])
@@ -81,7 +83,7 @@ async def export(request: Request):
 async def evidence(request: Request, hash: str, tier: str):  # noqa: A002 - query name
     who = _require_admin(request)
     params = {"hash": hash, "tier": tier, "reader": who, "clearance": _clearance_of(who)}
-    async with httpx.AsyncClient(timeout=30) as c:
+    async with _gwi.httpx_async_client(timeout=30) as c:
         r = await c.get(_base() + "/internal/audit/evidence", params=params, headers=_headers())
     if r.status_code == 403:
         raise HTTPException(403, "la tua clearance non copre il livello di questa evidenza")

@@ -17,6 +17,7 @@ import requests
 
 from ..config import data_path
 from . import topics_client
+from . import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.topic_indexer")
 
@@ -29,13 +30,13 @@ def _base() -> str:
 
 
 def topics() -> list[dict]:
-    r = requests.get(_base(), headers=topics_client._headers(), timeout=60)
+    r = _gwi.http().get(_base(), headers=topics_client._headers(), timeout=60)
     r.raise_for_status()
     return list(r.json().get("topics") or [])
 
 
 def sync(tier: str, name: str) -> dict:
-    r = requests.post(f"{_base()}/{tier}/{name}", headers=topics_client._headers(),
+    r = _gwi.http().post(f"{_base()}/{tier}/{name}", headers=topics_client._headers(),
                       json={"action": "sync"}, timeout=_TIMEOUT)
     if r.status_code != 200:
         raise RuntimeError(f"sync {tier}/{name}: HTTP {r.status_code}")

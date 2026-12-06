@@ -926,7 +926,8 @@ async def _refresh_gateway_components(result: dict, principal: str) -> None:
         return
     import httpx
     base = gateway_pdp._gw_base()
-    async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0)) as client:
+    from . import gateway_internal as _gwi
+    async with _gwi.httpx_async_client(timeout=httpx.Timeout(180.0, connect=5.0)) as client:
         for nm in packs:
             entry = _gc_entry(result, nm) or {}
             try:

@@ -50,6 +50,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 from cryptography.x509.oid import NameOID
 
 from ..config import data_path
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.colony.pki")
 
@@ -170,7 +171,7 @@ def issue_agent_identity(agent: str, force: bool = False) -> Path:
         try:
             import httpx
             secret = (os.environ.get("CLODIA_ORCHESTRATOR_SECRET") or "").strip()
-            r = httpx.post(_gateway_mint_url(),
+            r = _gwi.httpx_post(_gateway_mint_url(),
                            json={"kind": "issue-identity", "agent": agent, "force": bool(force)},
                            headers={"X-Orchestrator-Secret": secret}, timeout=10.0)
             r.raise_for_status()
@@ -219,7 +220,7 @@ def issue_cert_for_pubkey(name: str, pubkey_pem: str, force: bool = False) -> Pa
         try:
             import httpx
             secret = (os.environ.get("CLODIA_ORCHESTRATOR_SECRET") or "").strip()
-            r = httpx.post(_gateway_mint_url(),
+            r = _gwi.httpx_post(_gateway_mint_url(),
                            json={"kind": "issue-cert", "agent": name,
                                  "pubkey_pem": pubkey_pem, "force": bool(force)},
                            headers={"X-Orchestrator-Secret": secret}, timeout=10.0)
@@ -578,7 +579,7 @@ def _prune_mint_locks_locked() -> None:
 
 
 def _gateway_mint_url() -> str:
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -653,7 +654,7 @@ def _mint_request(agent: str, execution_id: str, ttl_seconds: int,
             "scoped_tools": list(scoped_key), "unattended": bool(unattended),
             "scope_tier": scope_tier, "origin": list(origin) if origin else None,
             "role": role}
-    r = httpx.post(_gateway_mint_url(), json=body,
+    r = _gwi.httpx_post(_gateway_mint_url(), json=body,
                    headers={"X-Orchestrator-Secret": secret}, timeout=8.0)
     if r.status_code == 403 and "senza identità" in (r.text or ""):
         # PRIMO BOOT di un'istanza keyless: l'entrypoint dichiara "PKI bootstrap
@@ -675,11 +676,11 @@ def _mint_request(agent: str, execution_id: str, ttl_seconds: int,
                         "emetto (la sua chiave sta nel browser)", agent)
             r.raise_for_status()
         LOG.warning("mint: '%s' senza identità nel gateway → chiedo l'emissione", agent)
-        httpx.post(_gateway_mint_url(),
+        _gwi.httpx_post(_gateway_mint_url(),
                    json={"kind": "issue-identity", "agent": agent},
                    headers={"X-Orchestrator-Secret": secret},
                    timeout=15.0).raise_for_status()
-        r = httpx.post(_gateway_mint_url(), json=body,
+        r = _gwi.httpx_post(_gateway_mint_url(), json=body,
                        headers={"X-Orchestrator-Secret": secret}, timeout=8.0)
     r.raise_for_status()
     return r.json()["token"]
@@ -821,7 +822,7 @@ def mint_capability(agent: str, instance: str, minutes: int, by: str,
         try:
             import httpx
             secret = (os.environ.get("CLODIA_ORCHESTRATOR_SECRET") or "").strip()
-            r = httpx.post(_gateway_mint_url(),
+            r = _gwi.httpx_post(_gateway_mint_url(),
                            json={"kind": "capability", "agent": agent,
                                  "instance": instance, "minutes": minutes,
                                  "by": by, "cap": cap},

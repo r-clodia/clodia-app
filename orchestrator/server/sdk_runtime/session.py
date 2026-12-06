@@ -2266,10 +2266,9 @@ class ChatSession:
             origin=getattr(self, "origin", None),
             scoped_tools=self._runtime_override.get("tools"),
             unattended=getattr(self, "unattended", False))
-        base = CLODIA_TOOLS_MCP_URL.rstrip("/")
-        if base.endswith("/mcp"):
-            base = base[: -len("/mcp")]
-        async with _httpx.AsyncClient(timeout=self._native_consent_timeout) as c:
+        from ..api import gateway_internal as _gwi          # the internal socket (#751)
+        base = _gwi.base()
+        async with _gwi.httpx_async_client(timeout=self._native_consent_timeout) as c:
             r = await c.post(f"{base}/internal/tool",
                              headers={"Authorization": f"Bearer {token}"},
                              json={"tool": "native.consent",

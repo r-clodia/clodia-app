@@ -10,6 +10,7 @@ import asyncio
 import requests
 
 from ..colony import pki
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.gateway_admin")
 
@@ -22,7 +23,7 @@ def _base_url() -> str:
     explicit = os.environ.get("CLODIA_TOOLS_AGENTS_URL")
     if explicit:
         return explicit.rstrip("/")
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -88,7 +89,7 @@ def register_agent(agent: str,
         payload["profile_tools"] = list(profile_tools)
     if denied_tools is not None:
         payload["denied_tools"] = list(denied_tools)
-    r = requests.post(f"{_base_url()}/whitelist", headers=_headers(),
+    r = _gwi.http().post(f"{_base_url()}/whitelist", headers=_headers(),
                       json=payload, timeout=_HTTP_TIMEOUT)
     r.raise_for_status()
     return r.json()
@@ -104,7 +105,7 @@ def flow_allow(flows: dict, source: str = "", validate: bool = False) -> dict:
     payload = {"source": source, "validate": bool(validate),
                "egress": list(flows.get("egress") or []),
                "ingress": list(flows.get("ingress") or [])}
-    r = requests.post(f"{_base_url()}/flow-allow", headers=_headers(),
+    r = _gwi.http().post(f"{_base_url()}/flow-allow", headers=_headers(),
                       json=payload, timeout=_HTTP_TIMEOUT)
     r.raise_for_status()
     return r.json()
@@ -125,7 +126,7 @@ def connectors_validate(pack: str, connectors: list) -> dict:
     gateway implementa ancora da sé quel connettore — e quelle non la fermano.
     """
     payload = {"pack": pack, "connectors": list(connectors or [])}
-    r = requests.post(f"{_root_url()}/internal/connectors/validate",
+    r = _gwi.http().post(f"{_root_url()}/internal/connectors/validate",
                       headers=_headers(), json=payload, timeout=_HTTP_TIMEOUT)
     r.raise_for_status()
     return r.json()
@@ -143,7 +144,7 @@ def migrate_datastores(packs: list[str], by: str = "", *, ids: list[str] | None 
     payload: dict = {"packs": list(packs), "by": str(by or "")[:120]}
     if ids:
         payload["ids"] = list(ids)
-    r = requests.post(f"{_root_url()}/internal/datastores/migrate",
+    r = _gwi.http().post(f"{_root_url()}/internal/datastores/migrate",
                       headers=_headers(), json=payload, timeout=_MIGRATE_TIMEOUT)
     r.raise_for_status()
     return r.json()
@@ -158,7 +159,7 @@ def registration(agent: str) -> dict:
     ricostruita di lì diverge dall'originale proprio nei casi che a un
     rilevatore di divergenze interessano.
     """
-    r = requests.get(f"{_base_url()}/{agent}/registration", headers=_headers(),
+    r = _gwi.http().get(f"{_base_url()}/{agent}/registration", headers=_headers(),
                      timeout=_HTTP_TIMEOUT)
     r.raise_for_status()
     return r.json()
@@ -172,7 +173,7 @@ def agent_verbs(agent: str) -> dict:
     `denied_tools`. Una risposta assemblata da questo lato sarebbe una seconda
     verità, e divergerebbe come è già divergiuto lo specchio dei denied.
     """
-    r = requests.get(f"{_base_url()}/{agent}/verbs", headers=_headers(),
+    r = _gwi.http().get(f"{_base_url()}/{agent}/verbs", headers=_headers(),
                      timeout=_HTTP_TIMEOUT)
     r.raise_for_status()
     return r.json()
