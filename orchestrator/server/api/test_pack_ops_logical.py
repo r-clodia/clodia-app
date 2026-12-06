@@ -58,17 +58,26 @@ class PipNpmTests(unittest.TestCase):
         self.assertEqual(out["done"], [])
         self.assertEqual(out["gaps"][0]["kind"], "pip")
 
-    def test_multiple_packages_are_each_their_own_call(self):
+    def test_a_packs_packages_go_in_one_call_for_its_own_env(self):
+        """#753: one build of the pack's env, named by the pack."""
         chiamate = []
         def _pip(arguments):
-            chiamate.append(arguments["packages"][0])
+            chiamate.append(arguments)
             return (200, {"result": {"ok": True}})
         with patch.object(pol.gateway_pdp, "gw_tool",
                           side_effect=_gw({"packs.install_pip": _pip})):
             out = pol.run_logical_setup(
                 "demo", {"requires": {"pip": ["a", "b"]}}, "davide")
-        self.assertEqual(chiamate, ["a", "b"])
+        self.assertEqual(chiamate, [{"pack": "demo", "packages": ["a", "b"]}])
         self.assertEqual(out["done"], ["pip:a", "pip:b"])
+
+    def test_a_failed_build_is_a_gap_for_every_package(self):
+        with patch.object(pol.gateway_pdp, "gw_tool",
+                          side_effect=_gw({"packs.install_pip":
+                                          (200, {"result": {"ok": False, "stderr_tail": "x"}})})):
+            out = pol.run_logical_setup(
+                "demo", {"requires": {"pip": ["a", "b"]}}, "davide")
+        self.assertEqual([g["package"] for g in out["gaps"]], ["a", "b"])
 
 
 class BinChecksTests(unittest.TestCase):

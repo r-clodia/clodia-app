@@ -36,7 +36,7 @@ class PathsTests(unittest.TestCase):
         self.assertEqual(paths.gateway_state(), r / "gateway" / "state")
         self.assertEqual(paths.gateway_secrets(), r / "gateway" / "secrets")
         self.assertEqual(paths.pki_public(), r / "gateway" / "pki")
-        self.assertEqual(paths.packs_runtime(), r / "packs" / "_runtime")
+        self.assertEqual(paths.pack_envs(), r / "packs" / "_env")
         self.assertEqual(paths.orch_state(), r / "agents")
         self.assertEqual(paths.seeds(), r / "seeds")
         self.assertEqual(paths.bundle_root(), Path("/bundle"))
@@ -50,7 +50,6 @@ class PathsTests(unittest.TestCase):
             "clodia-vault/store": r / "gateway" / "vault" / "store",
             "secrets/ca.key": r / "gateway" / "secrets" / "ca.key",
             "pki/certs": r / "gateway" / "pki" / "certs",
-            "runtime/venv": r / "packs" / "_runtime" / "venv",
             "datastores/p/s/i.db": r / "gateway" / "datastores" / "p" / "s" / "i.db",
             "human-mcp-grants.json": r / "gateway" / "state" / "human-mcp-grants.json",
             "profile.yaml": r / "gateway" / "state" / "profile.yaml",

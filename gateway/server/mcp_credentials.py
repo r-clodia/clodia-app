@@ -49,7 +49,8 @@ LOG = logging.getLogger("clodia-tools.mcp_credentials")
 _FIELD_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 _PH_RE = re.compile(r"\$\{([A-Za-z][A-Za-z0-9_]{0,63})\}")
 #: Placeholder che NON sono credenziali: li risolve il runtime dei pack.
-_RUNTIME_PLACEHOLDERS = {"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"}
+_RUNTIME_PLACEHOLDERS = {"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR",
+                         "CLODIA_PACK_ENV"}
 #: Dove `inject` può scrivere, per transport. Non la URL: vedi il docstring.
 _TARGETS = {"http": ("headers",), "stdio": ("env",)}
 #: Quanto aspetta il test del «Connetti».

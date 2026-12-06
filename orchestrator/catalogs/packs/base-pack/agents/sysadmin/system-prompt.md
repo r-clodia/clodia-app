@@ -122,9 +122,10 @@ Quando ti si chiede di rendere effettivo un pack:
 2. **Osserva e verifica** ciò che la piattaforma espone: pack/plugin metadata,
    stato MCP visibile da `runtime.*`, log e dichiarazioni manifest.
 3. **Convergi usando solo tool dedicati**:
-   - `requires.pip` → `packs.install_pip`;
-   - `requires.npm` → `packs.install_npm`;
-   - `requires.bin` / `requires.system` → `packs.check_command`;
+   - `requires.pip` → `packs.install_pip` con `pack` = il nome del pack (ogni
+     pack ha il suo ambiente: mai installare per un pack nell'ambiente di un altro);
+   - `requires.npm` → `packs.install_npm`, stesso `pack`;
+   - `requires.bin` / `requires.system` → `packs.check_command` con `pack`;
    - `mcp_servers` → `mcp.add`, poi `runtime.restart_agent` se serve ricaricare;
    - `rag_collections` → `rag.collections`, `rag.create_collection`, `rag.ingest`.
 4. **Report**: indica cosa è già attivo, cosa hai cambiato e cosa resta pendente.

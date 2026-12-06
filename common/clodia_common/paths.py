@@ -78,9 +78,9 @@ def packs() -> Path:
     return home() / "packs"
 
 
-def packs_runtime() -> Path:
-    """`runtime/{venv,npm}` of today, until each pack gets its own (#753)."""
-    return packs() / "_runtime"
+def pack_envs() -> Path:
+    """One Python env and Node prefix per pack, `_env/<pack>/` (#753)."""
+    return packs() / "_env"
 
 
 # -- the orchestrator's subtree, seeds, spawns -------------------------------
@@ -146,7 +146,6 @@ _LEGACY_DIRS = {
     "spawns": spawns,
     "plugins": plugins,
     "packs": packs,
-    "runtime": packs_runtime,
     "logs": logs,
     "secrets": gateway_secrets,
     "pki": pki_public,

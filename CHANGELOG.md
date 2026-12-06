@@ -3,6 +3,26 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.19.0 · 2026-12-06
+
+- **Each pack has its own environment: part 2 of clodia-platform#753, which closes it.** Details are in `docs/pack-envs.md`.
+  - **Environments.** Each pack gets a uv venv and an npm prefix under `packs/_env/<pack>/`.
+    - Each is built in a staging area and swapped in.
+    - A failed build keeps the previous environment.
+    - The gateway rebuilds them in the background at start, when the declared specs change.
+    - Environments of removed packs are deleted, and so is the old shared `packs/_runtime`.
+  - **Backends.** A stdio backend runs in the environment of its pack, or `_admin` when it has none.
+    - The pack's bins come first on `PATH`, and there is no `PYTHONPATH`.
+    - A bare `python3` command becomes the environment's interpreter.
+    - The new `${CLODIA_PACK_ENV}` placeholder resolves to the environment's directory.
+    - One pack's `mcp>=2` no longer changes another pack's `mcp`.
+  - **`requires.node_git`.** A Node source pinned to a 40-hex commit is fetched into the pack's prefix, and refused unless `HEAD` is that commit.
+  - **Verbs.**
+    - `packs.install_pip` and `packs.install_npm` take a required `pack` argument.
+    - `packs.check_command` takes an optional one.
+    - The orchestrator's pack setup sends all of a pack's packages in one call.
+  - **Removed.** `runtime_env`, `mcp_backend_env`, the gateway-site-packages-first logic, and `paths.packs_runtime`, replaced by `paths.pack_envs`.
+
 ## 0.18.0 · 2026-12-06
 
 - **Pack services removed: part 1 of clodia-platform#753.**
