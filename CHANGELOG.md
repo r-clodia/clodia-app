@@ -3,6 +3,20 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.18.0 · 2026-12-06
+
+- **Pack services removed: part 1 of clodia-platform#753.**
+  - **Why.** The native app runs as the person, never as root, so it cannot start a process under another uid. No published pack declared a service.
+  - **What is removed.**
+    - The services supervisor and launcher (`gateway/server/services/`).
+    - The reconcile loop.
+    - The `services` key in `/tools` and `/connectors`.
+    - The services section of the tools page.
+  - **What a pack must use.** A chat relay or a device pairing goes only through a mounted MCP backend of the pack (`relay.backend`, `pairing.backend`, #641).
+  - **Refused manifests.** The gateway refuses a manifest that has `services:`, or a relay or pairing written in the `service`/`base` form, and says what to use.
+  - **Sandbox limits.** The resource limits of the MCP sandbox now live in `mcp_sandbox.py`.
+  - **Docs.** `SCHEMA.md` is updated.
+
 ## 0.17.0 · 2026-12-06
 
 - **The front door and the backends, wired for the native app: part 2 of clodia-platform#751, which closes it.**

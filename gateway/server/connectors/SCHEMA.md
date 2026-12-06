@@ -79,13 +79,13 @@ extending nothing, is empty and refused.
 | `topic_actions` | no | buttons the connector adds to a topic |
 | `listen` | no | kinds of source a room can listen to through this connector (#676); see below |
 | `tools_card` | no | what the Tools page shows: `setup_label`, `status_verb`, `test_verb`, `docs_url`, `blurb`, `scope`, `icon` |
-| `services` | no | long-running processes, see #515 |
+| `services` | — | **removed** (clodia-platform#753): a manifest that declares it is refused; a transport is a mounted MCP backend |
 | `storage_remote` | no | topic storage backend the pack provides. No consumer: topic storage on Drive was repealed (decision record #40), see #524 |
 | `context` | no | call facts the gateway fills in, see below |
 | `files` | no | arguments that name a TOPIC FILE, which the gateway reads and delivers as bytes |
 | `defaults` | no | arguments the gateway fills **only when omitted**, see below |
-| `relay` | no | a chat transport on one of the connector's `services` (#638), see below |
-| `pairing` | no | a device pairing step on one of the connector's `services` (#639), see below |
+| `relay` | no | a chat transport through a mounted MCP backend of the pack (#638, #641), see below |
+| `pairing` | no | a device pairing step through a mounted MCP backend of the pack (#639, #641), see below |
 
 `blurb`, `scope` and `icon` (#520) are the card's COPY and its glyph. The
 drawing is a frontend asset — a logo is an SVG file, not gateway data — but the
@@ -453,79 +453,31 @@ the same reason: a pack does not get somebody else's topic files delivered. A
 **builtin** manifest declaring `files` is refused: the gateway reads a topic
 file from the inside.
 
-### `services[]`
+### `services` — removed (clodia-platform#753)
 
-The shape #515 fixed, parsed here so the supervisor consumes one format instead
-of inventing a second: `name`, `command` (a **list**, never a string — a string
-would mean a shell, and a shell is a way to hide a second process inside a
-manifest that declares one), `workdir`, `credentials` (vault entry names),
-`health: {kind: http|tcp|command, target, interval_seconds}`,
-`restart: {policy: always|on-failure|never, backoff_seconds}`.
-
-State lives under `<datadir>/services/<pack>/<service>/` — `Service.state_dir`
-computes it, so the path is not written down twice.
-
-**At load** a service is refused, and with it the whole pack, when:
-
-- a `credentials` entry is outside the connector's own namespace (`<namespace>`
-  or `<namespace>_<name>`) or carries a core prefix (`github_`, `google_`,
-  `telegram_`, `provider_`, `app_`, …) — the same `vault_entry_problem` rule as a
-  provider credential — or when the entry falls under a LONGER installed
-  namespace (`foo` may not declare `foo_bar_token` while `foo_bar` is
-  installed: an entry belongs to the longest namespace that prefixes it);
-- the pack's namespace is a `_`-prefix of a builtin or core-reserved namespace
-  (`foo` when the gateway owns `foo_bar`);
-- `workdir` is absolute, starts with `~`, or contains `..`. A `workdir` is
-  relative to the pack directory (`<datadir>/packs/<pack>/`); empty means the
-  service state dir.
-
-**At run time** (`server/services/`, #515), and this is the contract a pack
-author writes against:
-
-- the process is started by the gateway's supervisor, which reconciles what the
-  packs declare with what is alive: declaring a service is enough to have it
-  started at boot and at install, and removing the pack stops it;
-- it runs under a **dedicated OS user** of its own, and its environment is built
-  from scratch — `PATH`/`PYTHONPATH` of the pack runtime, `HOME` and
-  `CLODIA_SERVICE_STATE_DIR` (the directory above, the only writable one it
-  gets), `CLODIA_SERVICE_PACK`, `CLODIA_SERVICE_NAME`, and one
-  `CLODIA_CREDENTIAL_<NAME>` per declared credential, holding that vault entry
-  as JSON. Nothing of the gateway's own environment reaches it;
-- a declared credential that is not in the vault keeps the service **stopped**:
-  a process that is up and fails every call is worse than one that says why;
-- the `health.target` must be on **loopback**: a service is reachable by the
-  gateway only, and a health check pointing outside declares the opposite;
-- `stdout`/`stderr` go to `service.log` inside the state dir, rotated past
-  5 MB into `service.log.1` (one kept);
-- before the first isolated start the gateway checks that the service uid
-  **cannot** read a 0600 file of the gateway (`services/.isolation-probe/`). If
-  it can — storage that ignores permission bits, as OrbStack virtiofs on terra
-  (clodia-platform#544) — no service starts: each is `blocked` with
-  `isolation unavailable: …`, `isolation: unavailable` on the Tools page, and
-  one CRITICAL log line;
-- the credentials and the `workdir` are checked again at launch, the
-  `workdir` after resolving symlinks: it must stay inside the pack directory
-  or the state dir;
-- a service must listen on loopback only: a TCP socket of its uid in LISTEN
-  outside loopback stops it (`blocked`, with backoff). UDP is not checked;
-- a transient registry error keeps the running services as they are;
-- status, last error and restart count appear on the Tools page
-  (`GET /tools`, `GET /internal/connectors`).
+Pack services — long-running processes the gateway supervised under a
+dedicated uid (#515) — are gone with the desktop app (ADR 0001): no pack
+declared one, and a frozen gateway that is never root cannot drop a uid. A
+manifest with `services:`, or a `relay`/`pairing` in the `service`/`base`
+form, is refused with "pack services were removed (clodia-platform#753); use
+`relay.backend`". A transport is a mounted MCP backend of the pack (below).
 
 ### `relay` (clodia-platform#638)
 
-A connector that brings a **chat channel** declares the transport. The
-transport is one of the connector's own `services` (#515), reachable by the
-gateway only, on loopback:
+A connector that brings a **chat channel** declares the transport: a mounted
+MCP backend of the same pack offering `relay_poll`/`relay_send`/
+`relay_download` (#641, the only form since #753):
 
 ```
     relay:
-      service: sms-relay            # one of THIS connector's services
-      base: http://127.0.0.1:8731   # http, loopback host, a port; nothing else
+      backend: sms-transport        # a mounted MCP backend of THIS pack
       label: SMS                    # how the transport is named in the room
-      attachments: false            # default false: no /download
+      attachments: false            # default false: no relay_download
       seal_cap: SEAL-1              # optional, SEAL-0 … SEAL-4; default SEAL-1
 ```
+
+The paragraphs below were written for the former service form; where they
+name `service`, `base` or a port, read the backend and its tools.
 
 The service named by `relay.service` (and `pairing.service`) must declare an
 `http` or `tcp` `health` check whose host and port are exactly those of
@@ -615,10 +567,7 @@ exposes it:
 
 ```
     pairing:
-      service: sms-relay
-      base: http://127.0.0.1:8731
-      status: /status      # GET  → {state, code?, qr?, me?, error?}  (default /status)
-      start: /pair         # POST → starts pairing                    (default /pair)
+      backend: sms-transport   # tools pairing_status / pairing_start
 ```
 
 Same refusals as `relay` for `extends`, gateway manifests, `service` and

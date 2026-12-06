@@ -574,34 +574,3 @@ export function motivoDiOsservazione(registry, why) {
 	return chiave;
 }
 
-/**
- * Lo stato dei servizi lungo-vivi dei pack, per la pagina Tools
- * (clodia-platform#515, dato esposto da clodia-tools#362).
- *
- * Tollerante all'assenza del campo: finché quella PR non è in produzione il
- * gateway non lo manda, e una pagina che si rompe su un campo che arriverà è
- * peggio di una sezione che non c'è ancora.
- * @param {unknown} payload risposta di `GET /tools` o di `GET /connectors`
- */
-export function serviziDiPack(payload) {
-	const righe = /** @type {{services?: unknown}} */ (payload)?.services;
-	if (!Array.isArray(righe)) return [];
-	return righe
-		.filter((r) => r && typeof r === 'object')
-		.map((r) => {
-			const s = /** @type {Record<string, unknown>} */ (r);
-			const stato = String(s.state ?? 'sconosciuto');
-			return {
-				chiave: `${s.pack ?? '?'}/${s.service ?? '?'}`,
-				pack: String(s.pack ?? ''),
-				servizio: String(s.service ?? ''),
-				stato,
-				vivo: stato === 'running',
-				rotto: stato === 'failed' || stato === 'backoff' || Boolean(s.last_error),
-				ultimoErrore: s.last_error ? String(s.last_error) : '',
-				tentativi: Number(s.failures ?? 0),
-				isolato: s.isolated === true,
-				salute: s.health ? String(s.health) : ''
-			};
-		});
-}

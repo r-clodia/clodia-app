@@ -990,37 +990,6 @@ class ToolsCard:
     icon: str = ""
 
 
-@dataclass(frozen=True)
-class Service:
-    """A long-running process the gateway supervises (clodia-platform#515).
-
-    The shape is fixed here so the supervisor consumes it instead of inventing a
-    second format; the semantics — start, health, backoff, stop, OS user, env
-    scrubbing — belong to #515. `command` is a list and never a string: a string
-    would mean a shell, and a shell is a way to smuggle an extra process into a
-    manifest that declares one.
-    """
-
-    name: str
-    pack: str
-    command: tuple[str, ...]
-    workdir: str = ""
-    credentials: tuple[str, ...] = ()
-    #: The namespace of the connector that declares the service. Carried so the
-    #: supervisor can re-apply `vault_entry_problem` at launch (defence in
-    #: depth, review of clodia-tools #362): "" means no credential at all.
-    namespace: str = ""
-    health_kind: str = ""
-    health_target: str = ""
-    health_interval: int = 30
-    restart: str = "on-failure"
-    backoff_seconds: int = 5
-
-    @property
-    def state_dir(self) -> str:
-        """Path relative to the datadir, as #515 fixes it: state survives rebuilds."""
-        return f"services/{self.pack}/{self.name}"
-
 
 @dataclass(frozen=True)
 class Relay:
@@ -1127,7 +1096,6 @@ class Connector:
     #: The kinds of source a room can listen to through this connector (#676).
     listen: tuple[ListenKind, ...] = ()
     tools_card: ToolsCard | None = None
-    services: tuple[Service, ...] = ()
     storage_remote: StorageRemote | None = None
     #: Argomenti che il gateway riempie SOLO se omessi (`DefaultArg`).
     defaults: tuple[DefaultArg, ...] = ()
@@ -1671,85 +1639,6 @@ def _parse_int(raw: Any, where: str, *, default: int, minimum: int = 1) -> int:
     return raw
 
 
-def workdir_problem(workdir: str) -> str:
-    """Why `workdir` may not be a service's working directory, or "".
-
-    The supervisor `chdir`s into it BEFORE dropping privileges (that is how
-    CPython's `Popen(user=…)` works), so an arbitrary path would put the service
-    inside a directory its uid could never enter — `/gateway-state`, the vault.
-    A workdir is therefore a path RELATIVE to the pack directory, with no `..`
-    and nothing absolute; empty means the service state dir. Symlinks are
-    resolved, and the result re-confined, at launch (`services.launch`).
-    """
-    if not workdir:
-        return ""
-    if "\x00" in workdir or "\\" in workdir:
-        return f"workdir '{workdir}' contains a forbidden character"
-    if workdir.startswith(("/", "~")):
-        return (f"workdir '{workdir}' is absolute; it must be relative to the "
-                f"pack directory (empty means the service state dir)")
-    if ".." in workdir.split("/"):
-        return f"workdir '{workdir}' leaves the pack directory ('..')"
-    return ""
-
-
-def _workdir(raw: Any, where: str) -> str:
-    workdir = _text(raw, where, required=False)
-    problem = workdir_problem(workdir)
-    if problem:
-        raise ManifestError(f"{where}: {problem}")
-    return workdir
-
-
-def _parse_service(raw: Any, where: str, *, pack: str) -> Service:
-    data = _mapping(raw, where)
-    name = _matching(_text(data.get("name"), f"{where}.name"), _ID, f"{where}.name")
-    raw_command = data.get("command")
-    if isinstance(raw_command, str):
-        raise ManifestError(
-            f"{where}.command: expected a list of arguments, got a string. A "
-            f"string would be run through a shell, and a shell is a way to hide "
-            f"a second process inside a manifest that declares one")
-    command = tuple(
-        _text(c, f"{where}.command[{i}]")
-        for i, c in enumerate(_seq(raw_command, f"{where}.command")))
-    if not command:
-        raise ManifestError(f"{where}.command: required")
-    credentials = tuple(
-        _matching(_text(c, f"{where}.credentials[{i}]"), _VAULT_ENTRY,
-                  f"{where}.credentials[{i}]")
-        for i, c in enumerate(_seq(data.get("credentials"), f"{where}.credentials")))
-    health = _mapping(data.get("health") or {}, f"{where}.health")
-    health_kind = ""
-    health_target = ""
-    health_interval = 30
-    if health:
-        health_kind = _one_of(_text(health.get("kind"), f"{where}.health.kind"),
-                              HEALTH_KINDS, f"{where}.health.kind")
-        health_target = _text(health.get("target"), f"{where}.health.target")
-        health_interval = _parse_int(health.get("interval_seconds"),
-                                     f"{where}.health.interval_seconds", default=30)
-    restart = _mapping(data.get("restart") or {}, f"{where}.restart")
-    policy = "on-failure"
-    backoff = 5
-    if restart:
-        policy = _one_of(_text(restart.get("policy"), f"{where}.restart.policy"),
-                         RESTART_POLICIES, f"{where}.restart.policy")
-        backoff = _parse_int(restart.get("backoff_seconds"),
-                             f"{where}.restart.backoff_seconds", default=5)
-    return Service(
-        name=name,
-        pack=pack,
-        command=command,
-        workdir=_workdir(data.get("workdir"), f"{where}.workdir"),
-        credentials=credentials,
-        health_kind=health_kind,
-        health_target=health_target,
-        health_interval=health_interval,
-        restart=policy,
-        backoff_seconds=backoff,
-    )
-
 
 #: Sections that belong to whoever owns the vocabulary. A contributor adds an
 #: implementation, never a meaning: letting it re-declare a scheme, a canonical
@@ -1765,67 +1654,11 @@ def _parse_service(raw: Any, where: str, *, pack: str) -> Service:
 _OWNER_ONLY = ("schemes", "verbs", "taint", "topic_actions", "context",
                "files", "defaults", "relay", "pairing", "listen")
 
-#: Hosts a relay or pairing `base` may name: the gateway's own loopback, as
-#: `services.launch.LOOPBACK` (a service listens on loopback only, #515).
-_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
-#: A path on a service's loopback API (`pairing.status`, `pairing.start`).
-_SERVICE_PATH = re.compile(r"^/[A-Za-z0-9._~-]{1,32}(?:/[A-Za-z0-9._~-]{1,32}){0,3}$")
 #: Longest relay label: it is a name in a room, not a sentence.
 MAX_RELAY_LABEL = 32
 #: The SEAL cap of a pack relay that declares none (#638): SEAL-1.
 DEFAULT_RELAY_SEAL_CAP = 1
 
-
-def loopback_base_problem(value: str) -> str:
-    """Why `value` may not be a service `base` (relay, pairing), or "".
-
-    `http://<loopback>:<port>` and nothing else: no https (loopback needs no
-    TLS, and a certificate check would only fail), no userinfo, no path, no
-    query, no fragment. The gateway appends the operation's path itself, so a
-    base with a path would be a way to aim the forward somewhere the contract
-    does not name. Exported so the forwarding code re-checks at call time.
-    """
-    if not isinstance(value, str) or not value:
-        return "required"
-    if any(c.isspace() or not c.isprintable() or c == "\\" for c in value):
-        return f"{value!r} contains a forbidden character"
-    try:
-        parts = urlsplit(value)
-        host = parts.hostname or ""
-        port = parts.port
-    except ValueError:
-        return f"{value!r} is not a URL"
-    if parts.scheme != "http" or not value.startswith("http://"):
-        return f"{value!r} is not an http:// URL"
-    if "@" in parts.netloc or parts.username is not None:
-        return f"{value!r} carries userinfo"
-    if parts.path or parts.query or parts.fragment or value.endswith(("?", "#")):
-        return f"{value!r} has a path, a query or a fragment; a base is scheme, host and port"
-    if host.lower() not in _LOOPBACK_HOSTS:
-        return (f"{value!r} is not on loopback (127.0.0.1, localhost, [::1]): a "
-                f"pack service is reachable by the gateway only")
-    if port is None or not (1 <= port <= 65535):
-        return f"{value!r} names no port"
-    return ""
-
-
-def _base(raw: Any, where: str) -> str:
-    value = _text(raw, where)
-    problem = loopback_base_problem(value)
-    if problem:
-        raise ManifestError(f"{where}: {problem}")
-    return value
-
-
-def _own_service(raw: Any, where: str, services: Sequence[Service]) -> Service:
-    name = _matching(_text(raw, where), _ID, where)
-    service = next((s for s in services if s.name == name), None)
-    if service is None:
-        raise ManifestError(
-            f"{where}: '{name}' is not one of this connector's services "
-            f"({', '.join(s.name for s in services) or 'none'}); a transport "
-            f"runs in the pack that declares it")
-    return service
 
 
 def _host_port(value: str, kind: str) -> tuple[str, int] | None:
@@ -1842,48 +1675,23 @@ def _host_port(value: str, kind: str) -> tuple[str, int] | None:
         return None
 
 
-def _check_base_is_the_service(base: str, service: Service, where: str) -> None:
-    """The base must be WHERE THE SERVICE LISTENS, as its health check says.
-
-    The supervisor's `health` target is the only statement of the service's
-    address the gateway verifies at run time (#515: loopback only); a base that
-    pointed elsewhere would forward to whatever else listens on loopback —
-    another pack's service, or a port of the gateway itself.
-    """
-    if service.health_kind not in ("http", "tcp"):
-        raise ManifestError(
-            f"{where}: service '{service.name}' must declare an http or tcp "
-            f"`health` check on the address the gateway calls")
-    declared = _host_port(service.health_target, service.health_kind)
-    if declared is None or declared != _host_port(base, "http"):
-        raise ManifestError(
-            f"{where}: base {base!r} is not where service '{service.name}' "
-            f"listens (health target {service.health_target!r}): host and port "
-            f"must be the same")
-
-
-def _service_path(raw: Any, where: str, default: str) -> str:
-    value = _text(raw, where, required=False, default=default)
-    if not _SERVICE_PATH.match(value) or ".." in value.split("/"):
-        raise ManifestError(
-            f"{where}: {value!r} is not a plain path ('/status', '/pair')")
-    return value
 
 
 #: The name of a mounted MCP backend, as `tools_api._slugify` produces it.
 _BACKEND_SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
 
 
+#: Why a `services:` block or a `service`/`base` transport is refused (#753).
+REMOVED = "pack services were removed (clodia-platform#753); use `relay.backend`"
+
+
 def _transport_form(data: Mapping, where: str) -> str:
-    """`backend` or "" (= `service`/`base`), refusing a mix of the two (#641)."""
-    has_backend = data.get("backend") is not None
-    has_service = data.get("service") is not None or data.get("base") is not None
-    if has_backend and has_service:
-        raise ManifestError(
-            f"{where}: declares both `backend` and `service`/`base`; a transport "
-            f"is either a mounted MCP backend or a supervised service, not both")
-    if not has_backend:
-        return ""
+    """The mounted MCP backend that implements a transport (#641). The
+    `service`/`base` form went with pack services (#753)."""
+    if data.get("service") is not None or data.get("base") is not None:
+        raise ManifestError(f"{where}: {REMOVED}")
+    if data.get("backend") is None:
+        raise ManifestError(f"{where}: `backend` is required (a mounted MCP backend of the pack)")
     name = _text(data.get("backend"), f"{where}.backend")
     if not _BACKEND_SLUG.match(name):
         raise ManifestError(
@@ -1892,8 +1700,7 @@ def _transport_form(data: Mapping, where: str) -> str:
     return name
 
 
-def _parse_relay(raw: Any, where: str, *, services: Sequence[Service],
-                 schemes: Sequence[Scheme]) -> Relay:
+def _parse_relay(raw: Any, where: str, *, schemes: Sequence[Scheme]) -> Relay:
     data = _mapping(raw, where)
     unknown = sorted(set(data) - {"service", "base", "label", "attachments",
                                   "seal_cap", "backend"})
@@ -1912,13 +1719,6 @@ def _parse_relay(raw: Any, where: str, *, services: Sequence[Service],
         raise ManifestError(
             f"{where}.label: at most {MAX_RELAY_LABEL} printable characters")
     backend = _transport_form(data, where)
-    if backend:
-        service_name, base = "", ""
-    else:
-        service = _own_service(data.get("service"), f"{where}.service", services)
-        base = _base(data.get("base"), f"{where}.base")
-        _check_base_is_the_service(base, service, f"{where}.base")
-        service_name = service.name
     cap = None
     if data.get("seal_cap") is not None:
         raw_cap = _text(data.get("seal_cap"), f"{where}.seal_cap")
@@ -1928,35 +1728,25 @@ def _parse_relay(raw: Any, where: str, *, services: Sequence[Service],
                 f"{where}.seal_cap: {raw_cap!r} is not one of SEAL-0 … SEAL-4")
         cap = int(m.group(1))
     return Relay(
-        service=service_name,
-        base=base,
+        service="",
+        base="",
         label=label,
         attachments=_flag(data.get("attachments"), f"{where}.attachments"),
         seal_cap=cap,
         backend=backend)
 
 
-def _parse_pairing(raw: Any, where: str, *,
-                   services: Sequence[Service]) -> Pairing:
+def _parse_pairing(raw: Any, where: str) -> Pairing:
     data = _mapping(raw, where)
     unknown = sorted(set(data) - {"service", "base", "status", "start", "backend"})
     if unknown:
         raise ManifestError(f"{where}: unknown keys {', '.join(unknown)}")
     backend = _transport_form(data, where)
-    if backend:
-        if data.get("status") is not None or data.get("start") is not None:
-            raise ManifestError(
-                f"{where}: `status`/`start` are paths of a service; a backend "
-                f"offers the tools `pairing_status` and `pairing_start`")
-        return Pairing(service="", base="", backend=backend)
-    service = _own_service(data.get("service"), f"{where}.service", services)
-    base = _base(data.get("base"), f"{where}.base")
-    _check_base_is_the_service(base, service, f"{where}.base")
-    return Pairing(
-        service=service.name,
-        base=base,
-        status=_service_path(data.get("status"), f"{where}.status", "/status"),
-        start=_service_path(data.get("start"), f"{where}.start", "/pair"))
+    if data.get("status") is not None or data.get("start") is not None:
+        raise ManifestError(
+            f"{where}: `status`/`start` were paths of a pack service ({REMOVED}); a "
+            f"backend offers the tools `pairing_status` and `pairing_start`")
+    return Pairing(service="", base="", backend=backend)
 
 
 def _parse_context(raw: Any, where: str) -> tuple[ContextArg, ...]:
@@ -1998,6 +1788,9 @@ def parse_connector(raw: Any, *, pack: str,
     cid = _matching(_text(data.get("id"), f"{where}: connector id"), _ID,
                     f"{where}: connector id")
     where = _at(pack, cid)
+    if data.get("services") is not None:
+        # Before anything else: the real reason, not a consequence of it.
+        raise ManifestError(f"{where}: {REMOVED}")
 
     version = data.get("manifest_version")
     if version is None:
@@ -2156,22 +1949,6 @@ def parse_connector(raw: Any, *, pack: str,
         kinds = [k.kind for k in listen]
         if len(set(kinds)) != len(kinds):
             raise ManifestError(f"{where}.listen: duplicate kind")
-    services = tuple(
-        _parse_service(s, f"{where}.services[{i}]", pack=pack)
-        for i, s in enumerate(_seq(data.get("services"), f"{where}.services")))
-    seen_services: set[str] = set()
-    for s in services:
-        if s.name in seen_services:
-            raise ManifestError(f"{where}: service '{s.name}' declared twice")
-        seen_services.add(s.name)
-        # Same rule as a provider credential (review of clodia-tools #362): a
-        # service receives each declared entry as `CLODIA_CREDENTIAL_*`, so a
-        # bare regex would hand any pack `github_pat` or another pack's token.
-        for entry in s.credentials if not builtin else ():
-            problem = vault_entry_problem(entry, namespace, reserved)
-            if problem:
-                raise ManifestError(f"{where}.services '{s.name}': {problem}")
-    services = tuple(dataclasses.replace(s, namespace=namespace) for s in services)
 
     card = data.get("tools_card")
     remote = data.get("storage_remote")
@@ -2232,11 +2009,9 @@ def parse_connector(raw: Any, *, pack: str,
                 f"{where}: '{key}' is for a connector a PACK implements; it "
                 f"names a service of the pack")
     if data.get("relay") is not None:
-        relay = _parse_relay(data.get("relay"), f"{where}.relay",
-                             services=services, schemes=schemes)
+        relay = _parse_relay(data.get("relay"), f"{where}.relay", schemes=schemes)
     if data.get("pairing") is not None:
-        pairing = _parse_pairing(data.get("pairing"), f"{where}.pairing",
-                                 services=services)
+        pairing = _parse_pairing(data.get("pairing"), f"{where}.pairing")
     for key, block in (("relay", relay), ("pairing", pairing)):
         # The transport backend is a socket withheld from agents (#641); the
         # namespace is the connector's AGENT-facing backend. One name for both
@@ -2263,7 +2038,6 @@ def parse_connector(raw: Any, *, pack: str,
         topic_actions=actions,
         listen=listen,
         tools_card=_parse_tools_card(card, f"{where}.tools_card") if card else None,
-        services=services,
         storage_remote=storage,
         context=context,
         defaults=defaults,
@@ -2285,16 +2059,6 @@ def load_manifest(pack_manifest: Mapping[str, Any], *, pack: str,
     return [parse_connector(e, pack=pack, reserved=reserved, builtin=builtin)
             for e in entries]
 
-
-def parse_services(pack_manifest: Mapping[str, Any], *, pack: str,
-                   reserved: Iterable[str] | None = None) -> list[Service]:
-    """Every service a pack declares, flattened — the entry point for #515.
-
-    The supervisor reads the shape from here rather than parsing `pack.yaml`
-    again: one format, one parser, one place where a field changes name.
-    """
-    return [s for c in load_manifest(pack_manifest, pack=pack, reserved=reserved)
-            for s in c.services]
 
 
 # --------------------------------------------------------------------------
@@ -2511,8 +2275,6 @@ class Registry:
         """Verbs a held connector declares as having no PDP mapping (#558)."""
         return frozenset(v for c in self.connectors for v in c.unmapped_verbs)
 
-    def services(self) -> tuple[Service, ...]:
-        return tuple(s for c in self.connectors for s in c.services)
 
     def topic_actions(self) -> tuple[TopicAction, ...]:
         return tuple(a for c in self.connectors for a in c.topic_actions)
@@ -2685,7 +2447,6 @@ def build_registry(manifests: Mapping[str, Mapping[str, Any]], *,
     _check_vault_entries(parsed)
     _check_service_bases(parsed)
     _check_transport_backends(parsed)
-    _check_service_addresses(parsed)
     _check_verb_schemes(parsed)
     return Registry(connectors=tuple(parsed), refused=tuple(refused))
 
@@ -2696,22 +2457,6 @@ def _check_vault_entries(connectors: list[Connector]) -> None:
     installed, and two connectors may not share an entry."""
     namespaces = {c.namespace: c for c in connectors}
     seen: dict[str, Connector] = {}
-    for c in connectors:
-        if c.builtin:
-            continue
-        # Service credentials obey the same longest-prefix ownership (review of
-        # clodia-tools #362): `foo` may not hand its service `foo_bar_token`
-        # while `foo_bar` is installed. A service may read the entry its own
-        # connector's provider stores, so no "declared twice" check here.
-        for svc in c.services:
-            for entry in svc.credentials:
-                owner = entry_owner(entry, namespaces)
-                if owner and owner != c.namespace:
-                    raise _blame(ManifestError(
-                        f"{_at(c.pack, c.id)}.services '{svc.name}': vault entry "
-                        f"'{entry}' falls under namespace '{owner}' of connector "
-                        f"'{namespaces[owner].id}', not under its own "
-                        f"'{c.namespace}'"), c.pack)
     for c in connectors:
         for p in c.providers:
             entry = p.credential.vault_entry if p.credential else ""
@@ -2771,41 +2516,6 @@ def _check_transport_backends(connectors: list[Connector]) -> None:
                     *(x.pack for x in (other, c) if not x.builtin))
             seen[name] = c
 
-
-def _health_address(service: Service):
-    """The address a service's http/tcp health check says it listens on, as a
-    comparable key: the PORT for any loopback name (one socket), else
-    `(host, port)`. None for no health check or a `command` one."""
-    if service.health_kind not in ("http", "tcp"):
-        return None
-    hp = _host_port(service.health_target, service.health_kind)
-    if hp is None:
-        return None
-    host, port = hp
-    return ("loopback", port) if host in _LOOPBACK_HOSTS else (host, port)
-
-
-def _check_service_addresses(connectors: list[Connector]) -> None:
-    """No two services of the instance may declare the same health address
-    (#638, all packs, relay or not): the address is how the gateway reaches —
-    and authenticates to — ONE service, and two claimants would mean the
-    gateway's calls and its token reach whichever bound first."""
-    seen: dict = {}
-    for c in connectors:
-        for svc in c.services:
-            key = _health_address(svc)
-            if key is None:
-                continue
-            prev = seen.get(key)
-            if prev is not None and prev[1] is not svc:
-                other, other_svc = prev
-                raise _blame(ManifestError(
-                    f"service '{svc.name}' of connector '{c.id}' ({c.pack}) and "
-                    f"service '{other_svc.name}' of connector "
-                    f"'{other.id}' ({other.pack}) declare the same address "
-                    f"({svc.health_target!r}); every service listens on its own "
-                    f"port"), *(x.pack for x in (other, c) if not x.builtin))
-            seen[key] = (c, svc)
 
 
 def _check_verb_schemes(connectors: list[Connector]) -> None:

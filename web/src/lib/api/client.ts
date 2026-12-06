@@ -3127,28 +3127,13 @@ export interface ConnectorIssue {
 	error?: string | null;
 }
 
-/** Un servizio lungo-vivo dichiarato da un pack (clodia-platform#515). */
-export interface PackService {
-	pack: string;
-	service: string;
-	state: string;
-	pid?: number | null;
-	isolated?: boolean;
-	failures?: number;
-	last_exit?: number | null;
-	last_error?: string | null;
-	health?: string | null;
-}
 
 /** GET `/tools` — stato dei connettori (quali account sono connessi).
- *
- * `services` arriva da clodia-tools#362 (#515) ed è opzionale di proposito:
- * finché quella versione non è in produzione il campo non c'è, e la pagina
- * mostra la sezione solo quando c'è qualcosa da mostrare. */
+ */
 export async function getTools(
 	opts: RequestOptions = {}
-): Promise<{ connectors: ToolConnector[]; services?: PackService[] }> {
-	return apiGet<{ connectors: ToolConnector[]; services?: PackService[] }>('/tools', opts);
+): Promise<{ connectors: ToolConnector[] }> {
+	return apiGet<{ connectors: ToolConnector[] }>('/tools', opts);
 }
 
 /** Una voce del registry dei connettori (`GET /tools/connectors`). */
@@ -3201,7 +3186,6 @@ export interface RegistryConnector {
 export interface ConnectorRegistry {
 	connectors: RegistryConnector[];
 	schemes: { egress: string[]; source: string[] };
-	services?: PackService[];
 	problems?: string[];
 	ignored?: string[];
 }

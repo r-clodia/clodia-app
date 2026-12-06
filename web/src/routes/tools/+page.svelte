@@ -7,7 +7,7 @@
 	import type { ConnectorIssue, MailboxStatus, ConnectorRegistry } from '$lib/api/client';
 	import { nomiServerMcp, packPerServer, corpoDaInput, eUrlMcp, nomeDaUrl } from '$lib/mcpPack';
 	import type { Pack } from '$lib/api/types';
-	import { cardsDiTools, serviziDiPack, pairingFinito, etichettaPairing, pairingDaErrore, messaggioErrorePairing } from '$lib/connettori';
+	import { cardsDiTools, pairingFinito, etichettaPairing, pairingDaErrore, messaggioErrorePairing } from '$lib/connettori';
 	import { isAdmin } from '$lib/stores/capabilities';
 	import { askHelpdesk } from '$lib/stores/helpdesk';
 	import { instanceProfile, ensureProfileLoaded } from '$lib/stores/instance';
@@ -111,9 +111,6 @@
 	function accountLabel(c: CardModel): string {
 		return c.connected && c.accounts.length ? c.accounts.join(', ') : (c.bot_username ? '@' + c.bot_username : '—');
 	}
-	// I servizi lungo-vivi dei pack (#515): il campo arriva con
-	// clodia-tools#362 e finché non c'è la sezione semplicemente non compare.
-	let servizi: ReturnType<typeof serviziDiPack> = [];
 	let loading = true;
 	let loadError = '';
 
@@ -215,7 +212,6 @@
 				// lo snapshot conosce, invece di non mostrare niente.
 				registry = null;
 			}
-			servizi = serviziDiPack(tools);
 			let boxes: string[] = [];
 			let statuses: MailboxStatus[] = [];
 			try {
@@ -1075,32 +1071,6 @@
 	</section>
 {/if}
 
-{#if servizi.length}
-	<!-- I processi lungo-vivi che i pack dichiarano (clodia-platform#515): un
-	     connettore che ha bisogno di un processo è rotto quanto quel processo, e
-	     finora non c'era modo di vederlo da fuori. La sezione compare solo se il
-	     gateway manda il campo: con una versione precedente a clodia-tools#362
-	     non c'è, e una pagina che si rompe su un campo che arriverà è peggio di
-	     una sezione che non c'è ancora. -->
-	<section class="servizi">
-		<h2>Servizi dei pack</h2>
-		<ul>
-			{#each servizi as s (s.chiave)}
-				<li class:srv-on={s.vivo} class:srv-ko={s.rotto}>
-					<span class="srv-stato">{s.vivo ? '●' : s.rotto ? '▲' : '○'}</span>
-					<code>{s.chiave}</code>
-					<span class="srv-dett">
-						{s.stato}{s.salute ? ` · ${s.salute}` : ''}{s.isolato ? ' · isolato' : ''}
-						{#if s.tentativi > 0}· {s.tentativi} riavvii{/if}
-					</span>
-					{#if s.ultimoErrore}
-						<div class="srv-err">{s.ultimoErrore}</div>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
 
 <McpVerbsDialog open={verbsOpen} backend={verbsBackend} verbs={verbsList} busy={busyHere} on:toggle={toggleTool} on:close={() => (verbsOpen = false)} />
 
@@ -1487,20 +1457,8 @@
 {/if}
 
 <style>
-	/* Servizi dei pack (#515): stato, ultimo errore. Stessa grammatica visiva
-	   delle card — verde se gira, triangolo se si è rotto. */
-	.servizi { margin: 18px 0 0; }
 	.regole-globali { margin: 18px 0 0; }
 	.regole-globali h2 { font-size: 14px; margin: 0 0 8px; }
-	.servizi h2 { font-size: 14px; margin: 0 0 8px; }
-	.servizi ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-	.servizi li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 13px;
-		border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
-	.srv-on { border-color: #2e7d32; }
-	.srv-ko { border-color: #d32f2f; }
-	.srv-stato { font-size: 11px; }
-	.srv-dett { opacity: .7; font-size: 12px; }
-	.srv-err { flex-basis: 100%; font-size: 12px; color: #d32f2f; word-break: break-word; }
 
 	.head-actions { display: flex; gap: 8px; align-items: center; }
 	.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); }
