@@ -18,11 +18,21 @@ from unittest.mock import patch
 from . import activity_log, boundary_check as B
 
 
+class _At:
+    """`_AT / "jobs"` is where the old datadir's `jobs` lives now (#750)."""
+    def __truediv__(self, rel):
+        from ..config import data_path
+        return data_path(str(rel))
+
+
+_AT = _At()
+
+
 class _Datadir(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.addCleanup(self.d.cleanup)
-        p = patch("server.config.CLODIA_DATA", Path(self.d.name))
+        p = patch.dict("os.environ", {"CLODIA_HOME": self.d.name})        # #750
         p.start(); self.addCleanup(p.stop)
 
 
@@ -36,7 +46,7 @@ class StoresTests(_Datadir):
 
     def test_every_content_store_of_the_review_is_listed(self):
         """#703 review: anything holding message, prompt or reply text."""
-        d = Path(self.d.name)
+        d = _AT
         for rel in ("data/ophelia-sessions", "data/sysadmin-sessions", "jobs",
                     "job_proposals", "mail-courier-state", "mail-triggers",
                     "channel-relay-state", "routing", "claude-home",
@@ -60,13 +70,13 @@ class StoresTests(_Datadir):
     def test_missing_optional_stores_are_not_created(self):
         with patch.object(B.os, "geteuid", lambda: 0):
             B.harden_content_stores()
-        self.assertFalse((Path(self.d.name) / "claude-home").exists())
-        self.assertFalse((Path(self.d.name) / "jobs").exists())
+        self.assertFalse((_AT / "claude-home").exists())
+        self.assertFalse((_AT / "jobs").exists())
 
     def test_what_spawns_need_stays_reachable(self):
         """Hardening must not lock a spawn out of its own dir or of the group
         stores it shares; nor touch plugins/, packs/, agency-shared/."""
-        d = Path(self.d.name)
+        d = _AT
         own = d / "spawns" / "sysadmin-1"
         own.mkdir(parents=True, mode=0o700)
         os.chmod(d / "spawns", 0o755)
@@ -77,7 +87,7 @@ class StoresTests(_Datadir):
         codex.mkdir(parents=True)
         os.chmod(codex, 0o3775)
         for rel in ("plugins", "packs", "agency-shared", "skills-catalog"):
-            (d / rel).mkdir()
+            (d / rel).mkdir(parents=True, exist_ok=True)   # packs/ may hold _runtime (#750)
             os.chmod(d / rel, 0o755)
         # The special bits as the filesystem kept them (a non-root chmod may
         # drop setgid): the hardening must keep whatever is there.
@@ -95,12 +105,12 @@ class StoresTests(_Datadir):
             self.assertEqual(mode(d / rel), 0o755, rel)
 
     def test_harden_makes_dirs_700_and_files_600_without_following_links(self):
-        act = Path(self.d.name) / "agent-state" / "activity" / "clodia"
+        act = _AT / "agent-state" / "activity" / "clodia"
         act.mkdir(parents=True, mode=0o755)
         f = act / "2026-11-18.jsonl"
         f.write_text("{}\n")
         os.chmod(f, 0o644)
-        outside = Path(self.d.name) / "outside.txt"
+        outside = _AT / "outside.txt"
         outside.write_text("x")
         os.chmod(outside, 0o644)
         (act / "link").symlink_to(outside)
@@ -112,7 +122,7 @@ class StoresTests(_Datadir):
         self.assertEqual(mode(act), 0o700)
         self.assertEqual(mode(f), 0o600)
         self.assertEqual(mode(outside), 0o644, "a symlink must not be followed")
-        self.assertEqual(mode(Path(self.d.name) / "logs"), 0o700)
+        self.assertEqual(mode(_AT / "logs"), 0o700)
 
     def test_without_root_nothing_is_changed(self):
         with patch.object(B.os, "geteuid", lambda: 1000):

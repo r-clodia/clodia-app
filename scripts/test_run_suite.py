@@ -70,8 +70,10 @@ class JudgesAgainstTheWindowsBaseline(unittest.TestCase):
 
 class TheTestSandbox(unittest.TestCase):
     def test_no_real_data_dir_and_no_real_gateway(self):
-        env = run_suite.test_env({"CLODIA_DATA": "/datadir"})
-        self.assertNotEqual(env["CLODIA_DATA"], "/datadir")
+        live = "/Users/x/Library/Application Support/Clodia"
+        env = run_suite.test_env({"CLODIA_HOME": live})
+        self.assertNotEqual(env["CLODIA_HOME"], live)          # the live data root (#750)
+        self.assertIn("clodia-suite-", env["CLODIA_HOME"])
         self.assertEqual(env["CLODIA_TOOLS_MCP_URL"], "http://127.0.0.1:9/mcp/")
         self.assertEqual(env["AGENT_SERVER_URL"], "http://127.0.0.1:9")
 

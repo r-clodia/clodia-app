@@ -44,8 +44,7 @@ _MAX = 500
 
 
 def _path() -> Path:
-    base = os.environ.get("CLODIA_DATA", "/datadir")
-    return Path(base) / "presence.json"
+    return _paths.legacy("presence.json")
 
 
 def _key(principal: str, tier: str, name: str) -> str:
@@ -244,6 +243,7 @@ def touch(principal: str, tier: str, name: str) -> None:
 # il modo in cui un giorno smetterà di trovare una guardia mancante davvero.
 
 from fastapi import APIRouter, Request  # noqa: E402
+from clodia_common import paths as _paths
 
 router = APIRouter()
 

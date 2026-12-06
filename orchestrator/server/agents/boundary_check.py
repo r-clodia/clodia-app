@@ -27,6 +27,7 @@ import logging
 import os
 import stat
 import sys
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("agent-server.agents.boundary")
 
@@ -38,9 +39,9 @@ SPAWN_GID = 62554
 
 #: Ciò che uno spawn non deve raggiungere, e perché.
 VIETATI = {
-    "/datadir/clodia-vault": "il vault: credenziali e token di ogni integrazione",
-    "/datadir/clodia-vault/topics-store": "i dati di OGNI topic, non solo dei propri",
-    "/datadir/agents": "i seed, dove vivono ruoli e matrici — l'autorità stessa",
+    str(_paths.gateway_vault()): "il vault: credenziali e token di ogni integrazione",
+    str(_paths.topics_store()): "i dati di OGNI topic, non solo dei propri",
+    str(_paths.seeds()): "i seed, dove vivono ruoli e matrici — l'autorità stessa",
 }
 
 
@@ -48,7 +49,7 @@ def _spawn_uid() -> int:
     """L'uid VERO di uno spawn, letto da una directory esistente. Il default è
     un ripiego: verificare il confine per un utente che non esiste passerebbe
     per la ragione sbagliata."""
-    root = "/datadir/spawns"
+    root = str(_paths.spawns())
     try:
         for n in sorted(os.listdir(root)):
             p = os.path.join(root, n)
@@ -203,16 +204,16 @@ def _datadir():
 
 def store_specs() -> list[tuple[str, str, bool, str]]:
     """(absolute path, mode, create, why) of every store present, globs
-    expanded. Resolved at call time: tests and clones move `CLODIA_DATA`."""
+    expanded. Resolved at call time: tests move `CLODIA_HOME`. Each relative
+    path goes through `data_path` (#750): `data/…` is orchestrator state."""
     import glob
-    from ..config import WORKSPACE_ROOT
-    root = str(_datadir())
+    from ..config import WORKSPACE_ROOT, data_path
     out = []
     for rel, mode, create, why in _STORES:
         if rel.startswith("@bundle/"):
             pattern = os.path.join(str(WORKSPACE_ROOT), rel[len("@bundle/"):])
         else:
-            pattern = os.path.join(root, rel)
+            pattern = str(data_path(rel))
         if any(c in rel for c in "*?["):
             for p in sorted(glob.glob(pattern)):
                 if os.path.isdir(p) and not os.path.islink(p):

@@ -37,13 +37,13 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("agent-server.agents.trifecta_reset")
 
 
 def _path() -> Path:
-    base = os.environ.get("CLODIA_DATA", "/datadir")
-    return Path(base) / "agent-state" / "trifecta-reset.json"
+    return _paths.legacy("agent-state/trifecta-reset.json")
 
 
 def toolbox_signature(meta: Optional[dict]) -> str:

@@ -623,12 +623,13 @@ def create_app() -> FastAPI:
         Pre-claim: il marchio del cliente appare già sulla schermata di login.
         Path-safety: il file risolto deve stare DENTRO la datadir."""
         from fastapi.responses import FileResponse, JSONResponse as _JR
-        from .config import CLODIA_DATA
+        from .config import data_path
         rel = instance_profile.load().branding.logo
         if not rel:
             return _JR(status_code=404, content={"error": "nessun logo configurato"})
-        path = (CLODIA_DATA / rel).resolve()
-        if CLODIA_DATA.resolve() not in path.parents or not path.is_file():
+        root = data_path("").resolve()
+        path = data_path(rel).resolve()
+        if root not in path.parents or not path.is_file():
             return _JR(status_code=404, content={"error": "logo non trovato"})
         return FileResponse(path)
 

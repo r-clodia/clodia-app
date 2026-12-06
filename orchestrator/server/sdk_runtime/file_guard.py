@@ -21,18 +21,15 @@ import logging
 import os
 import subprocess
 import sys
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("agent-server.file_guard")
 
 #: Directories no spawn reads or writes, whatever its seed says.
-PROTECTED_DIRS: tuple[str, ...] = (
-    "/datadir/secrets",
-    "/datadir/clodia-vault",
-    "/clodia/secrets",
-    "/platform-src",
-)
-#: Under this root, files that look like credentials.
-BUNDLE_ROOT = "/clodia"
+#: Since #750: the gateway's whole subtree (vault, secrets, state, topics store).
+PROTECTED_DIRS: tuple[str, ...] = (str(_paths.gateway_root()),)
+#: Under this root (the read-only code), files that look like credentials.
+BUNDLE_ROOT = str(_paths.bundle_root())
 SECRET_FILE_PATTERNS: tuple[str, ...] = (".env*", "*.key")
 
 #: The input keys that carry a path, per tool.
