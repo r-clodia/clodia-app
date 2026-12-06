@@ -31,9 +31,10 @@ class _Env(unittest.TestCase):
         self.addCleanup(R.invalidate)
         self.dir = tempfile.mkdtemp(prefix="roles703-")
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        os.makedirs(os.path.join(self.dir, "gateway", "state"))   # the layout (#750)
         cfg = {"authz_mode": "enforce",
                "agents": {"sysadmin": {"gated_tools": ["runtime.restart_agent"]}}}
-        for p in (patch.dict(os.environ, {"CLODIA_TOOLS_STATE_DIR": self.dir}),
+        for p in (patch.dict(os.environ, {"CLODIA_HOME": str(self.dir)}),
                   patch.object(whitelist, "CONFIG", cfg),
                   patch.object(whitelist, "save_config", lambda: None),
                   patch.object(whitelist, "reload_config", lambda: None)):

@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from clodia_common import paths as _paths
 
 #: Environment switches that change what the reference monitor decides.
 POLICY_ENV = ("CLODIA_EGRESS_ENFORCE", "CLODIA_GATED_VERBS", "CLODIA_DANGEROUSLY_SKIP_GATES",
@@ -30,7 +31,7 @@ _cache: dict = {"key": None, "hash": None}
 
 
 def _seed_files() -> list[Path]:
-    root = Path(os.environ.get("CLODIA_DATA", "/datadir")) / "agents"
+    root = _paths.seeds()
     try:
         return sorted(root.glob("*/agent.yaml"))
     except OSError:

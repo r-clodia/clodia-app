@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 
 from . import pki_mint
+from clodia_common import paths as _paths
 
 #: I verbi di una persona. Piccolo e deliberato: non è «l'agente Giovanni», è
 #: Giovanni — quello che fa già dalla webui. Legge, cerca fra i file, parla.
@@ -107,7 +108,7 @@ def _rank(tier: str | None) -> int:
 
 
 def _store() -> Path:
-    return Path(os.environ.get("CLODIA_DATA", "/datadir")) / "human-mcp-grants.json"
+    return _paths.legacy("human-mcp-grants.json")
 
 
 def _load() -> list[dict]:

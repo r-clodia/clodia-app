@@ -27,7 +27,7 @@ SECRET = "il bilancio di Rossi chiude in perdita"
 class _Datadir:
     def __enter__(self):
         self.d = tempfile.TemporaryDirectory()
-        self.p = patch.dict(os.environ, {"CLODIA_DATA": self.d.name})
+        self.p = patch.dict(os.environ, {"CLODIA_HOME": str(self.d.name)})
         self.p.start()
         (Path(self.d.name) / "logs").mkdir(parents=True, exist_ok=True)
         return self

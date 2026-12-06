@@ -66,7 +66,7 @@ class _Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name)
-        env = patch.dict(os.environ, {"CLODIA_DATA": str(self.data),
+        env = patch.dict(os.environ, {"CLODIA_HOME": str(self.data),
                                       "CLODIA_SERVICE_ISOLATION": "off"})
         env.start()
         self.addCleanup(env.stop)
@@ -199,8 +199,6 @@ class EnvironmentTests(_Base):
     """L'ambiente è costruito da zero, non filtrato."""
 
     GATEWAY_ONLY = {"CLODIA_ORCHESTRATOR_SECRET": "bootstrap",
-                    "CLODIA_VAULT_DIR": "/vault",
-                    "CLODIA_TOOLS_STATE_DIR": "/stato",
                     "AWS_SECRET_ACCESS_KEY": "zzz"}
 
     def test_the_gateway_environment_does_not_reach_the_service(self):

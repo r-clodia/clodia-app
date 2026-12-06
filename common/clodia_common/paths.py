@@ -152,9 +152,12 @@ _LEGACY_DIRS = {
     "pki": pki_public,
     "clodia-vault": gateway_vault,
     ".db-snapshots": db_snapshots,
+    # The Linux uid sandbox of MCP backends (container era, replaced in phase 2):
+    # its uids traverse to their homes, which `gateway/` (0700) would forbid.
+    "mcp-sandbox": lambda: home() / "mcp-sandbox",
 }
 #: Gateway-owned directories of the old datadir: they move under `gateway/`.
-_LEGACY_GATEWAY = frozenset({"datastores", "deleted", "migrations", "services", "mcp-sandbox",
+_LEGACY_GATEWAY = frozenset({"datastores", "deleted", "migrations", "services",
                              "audit", "backups", "components"})
 #: Single files of the old datadir that are gateway state.
 _LEGACY_GATEWAY_STATE = frozenset({"human-mcp-grants.json", "proxy-assertions.json",
@@ -178,6 +181,26 @@ def legacy(rel: str = "") -> Path:
     if head in _LEGACY_GATEWAY_STATE and not rest:
         return gateway_state() / head
     return orch_state().joinpath(*parts)
+
+
+def make_private(d: Path) -> Path:
+    """Create `d` and every missing parent at 0700. `mkdir(parents=True,
+    mode=…)` applies the mode to the last directory only: a `gateway/`
+    created on the way would be 0755, and the self-check refuses that."""
+    missing = []
+    p = Path(d)
+    while not p.exists():
+        missing.append(p)
+        if p.parent == p:
+            break
+        p = p.parent
+    for m in reversed(missing):
+        try:
+            m.mkdir(mode=DIR_MODE)
+        except FileExistsError:
+            continue
+        os.chmod(m, DIR_MODE)
+    return Path(d)
 
 
 # -- layout and self-check ---------------------------------------------------

@@ -47,8 +47,8 @@ class CommandLookupTests(unittest.TestCase):
         self.assertIs(True, result["found"])
         self.assertEqual("/datadir/runtime/npm/bin/foo", result["path"])
         path = which.call_args.kwargs["path"]
-        self.assertIn("/runtime/venv/bin", path)
-        self.assertIn("/runtime/npm/bin", path)
+        self.assertIn("/packs/_runtime/venv/bin", path)      # #750 layout
+        self.assertIn("/packs/_runtime/npm/bin", path)
 
 
 class _TempRuntime(unittest.TestCase):

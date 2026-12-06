@@ -53,6 +53,7 @@ import time
 from pathlib import Path
 
 from . import human_mcp, pki_mint, pki_verify
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.proxy_auth")
 
@@ -83,7 +84,7 @@ def _b64d(s: str) -> bytes:
 
 
 def _seen_file() -> Path:
-    return Path(os.environ.get("CLODIA_DATA", "/datadir")) / "proxy-assertions.json"
+    return _paths.legacy("proxy-assertions.json")
 
 
 def _load_seen() -> dict[str, int]:

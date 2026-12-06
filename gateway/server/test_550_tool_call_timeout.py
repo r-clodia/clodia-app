@@ -48,8 +48,7 @@ class _Isolated(unittest.TestCase):
             "CLODIA_AUDIT_KEY_DIR": str(Path(tmp.name) / "k"),
             # Gate state, verb log and shared data in temporary dirs: nothing
             # of whoever runs the test decides, or is touched (see #437).
-            "CLODIA_TOOLS_STATE_DIR": str(Path(tmp.name) / "state"),
-            "CLODIA_DATA": str(Path(tmp.name) / "data"),
+            "CLODIA_HOME": str(Path(tmp.name) / "data"),          # one root (#750)
             "GATE_WAIT_LOOPS": "0",
         })
         env.start()

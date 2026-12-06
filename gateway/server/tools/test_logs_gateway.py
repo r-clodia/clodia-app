@@ -27,7 +27,7 @@ class _Datadir:
 
     def __enter__(self) -> Path:
         self._tmp = TemporaryDirectory()
-        self._p = patch.dict("os.environ", {"CLODIA_DATA": self._tmp.name})
+        self._p = patch.dict("os.environ", {"CLODIA_HOME": str(self._tmp.name)})
         self._p.start()
         self._t = patch.object(logs, "tool_allowed", lambda _v: None)
         self._t.start()

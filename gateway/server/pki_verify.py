@@ -23,27 +23,24 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.x509.oid import NameOID
+from clodia_common import paths as _paths
 
 TOKEN_PREFIX = "ckt1"
 TOKEN_AUDIENCE = "keystore"  # costante condivisa col minter (pki.py)
 
-# Default di fallback per i path PKI (usati solo se le env non sono settate).
-# In produzione CLODIA_CA_CRT / CLODIA_PKI_CERTS / CLODIA_PKI_REVOKED sono
-# sempre forniti dall'orchestratore. _BUNDLE = root del repo (robusto: nel repo
-# clodia-tools pki_verify.py sta in server/, quindi parents[1] = root).
-_BUNDLE = Path(__file__).resolve().parents[1]
-
-
+# The PKI lives in the app's layout (clodia-platform#750): the CA certificate
+# with the gateway's secrets, the public certificates and the revocation list
+# under gateway/pki.
 def _ca_crt() -> Path:
-    return Path(os.environ.get("CLODIA_CA_CRT", str(_BUNDLE / "secrets" / "ca" / "ca.crt")))
+    return _paths.gateway_secrets() / "ca" / "ca.crt"
 
 
 def _certs_dir() -> Path:
-    return Path(os.environ.get("CLODIA_PKI_CERTS", str(_BUNDLE / "pki" / "certs")))
+    return _paths.pki_public() / "certs"
 
 
 def _revoked_file() -> Path:
-    return Path(os.environ.get("CLODIA_PKI_REVOKED", str(_BUNDLE / "pki" / "revoked.json")))
+    return _paths.pki_public() / "revoked.json"
 
 
 def _b64d(text: str) -> bytes:

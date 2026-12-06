@@ -13,8 +13,8 @@ from . import pack_runtime
 
 GATEWAY_ENV = {
     "PATH": "/usr/local/bin:/usr/bin", "HOME": "/root", "LANG": "C.UTF-8",
-    "LC_ALL": "C.UTF-8", "CLODIA_DATA": "/datadir",
-    "CLODIA_ORCHESTRATOR_SECRET": "top-secret", "CLODIA_VAULT_DIR": "/vault",
+    "LC_ALL": "C.UTF-8", "CLODIA_HOME": "/home/x/Clodia",
+    "CLODIA_ORCHESTRATOR_SECRET": "top-secret", 
     "ANTHROPIC_API_KEY": "sk-x", "GITHUB_TOKEN": "ghp_x", "SOMETHING_NEW": "?",
 }
 
@@ -29,7 +29,7 @@ class BackendEnvTests(unittest.TestCase):
 
     def test_what_a_process_needs_does(self):
         env = pack_runtime.mcp_backend_env(GATEWAY_ENV)
-        for k in ("HOME", "LANG", "LC_ALL", "CLODIA_DATA"):
+        for k in ("HOME", "LANG", "LC_ALL", "CLODIA_HOME"):
             self.assertEqual(env[k], GATEWAY_ENV[k])
         self.assertTrue(env["PATH"].endswith("/usr/local/bin:/usr/bin"))
         self.assertIn("venv/bin", env["PATH"])

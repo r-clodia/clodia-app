@@ -45,13 +45,12 @@ class ToolCallAuditTests(unittest.TestCase):
             # (clodia-platform#539 §7). A leftover consent or pending request
             # for the same (agent, instance, verb) changes what the dispatch
             # below does. Isolated, nothing outside decides it.
-            "CLODIA_TOOLS_STATE_DIR": str(Path(tmp.name) / "state"),
+            "CLODIA_HOME": str(Path(tmp.name) / "data"),          # one root (#750)
             # `CLODIA_DATA` with it, and not for symmetry: with the state dir
             # isolated and the shared one still pointing at a real `/datadir`,
             # `state_paths` considers the state MIGRATED and moves the legacy
             # files aside (`.migrated-to-state-dir`) — a test run would rename
             # the live gateway's state files. Both temporary.
-            "CLODIA_DATA": str(Path(tmp.name) / "data"),
             # Belt and braces: no case below may open a gate any more (§7
             # prevents it at the root), but if one ever did, a red in
             # milliseconds beats a turn hanging for 60 seconds.

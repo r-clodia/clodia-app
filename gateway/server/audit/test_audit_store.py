@@ -32,13 +32,10 @@ class _Env(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         base = Path(self._tmp.name)
-        self.data, self.state, self.export = base / "data", base / "state", base / "worm"
-        for d in (self.data, self.state):
-            d.mkdir()
-        self._env = patch.dict(os.environ, {
-            "CLODIA_DATA": str(self.data), "CLODIA_TOOLS_STATE_DIR": str(self.state),
-            "CLODIA_VAULT_DIR": str(base / "vault"),
-        }, clear=False)
+        # One root since #750: `data` is CLODIA_HOME, the state its gateway/state.
+        self.data, self.state, self.export = base, base / "gateway" / "state", base / "worm"
+        self.state.mkdir(parents=True)
+        self._env = patch.dict(os.environ, {"CLODIA_HOME": str(base)}, clear=False)
         self._env.start()
         for k in ("CLODIA_AUDIT_DIR", "CLODIA_AUDIT_KEY_DIR", "CLODIA_AUDIT_EXPORT_DIR",
                   "CLODIA_AUDIT_FAIL_CLOSED"):
@@ -234,7 +231,7 @@ class ContentAndFailureTests(_Env):
         self.emit(1)
         key = audit.store().signer.key_path
         self.assertTrue(str(key).startswith(str(self.state)))
-        self.assertFalse(str(key).startswith(str(self.data)))
+        self.assertFalse(str(key).startswith(str(self.data / "agents")))
         self.assertEqual(key.stat().st_mode & 0o777, 0o600)
         self.assertTrue((self.root / "audit.pub.pem").is_file())
 

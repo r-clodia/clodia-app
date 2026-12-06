@@ -60,6 +60,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from clodia_common import oslayer
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.mcp_sandbox")
 
@@ -144,8 +145,9 @@ _WARNED = {"done": False}
 
 
 def data_dir() -> Path:
-    """Read at every call: tests (and a restart on another volume) change it."""
-    return Path(os.environ.get("CLODIA_DATA") or "/datadir")
+    """The data root (#750): `mcp-sandbox/` sits there, not under the 0700
+    `gateway/`, because the sandbox uids traverse to their homes."""
+    return _paths.home()
 
 
 def mode() -> str:
@@ -329,7 +331,7 @@ def _harden_legacy(ident: Identity) -> None:
     from . import datastores
     for ds in datastores._legacy_entries():
         p = Path(ds["abs_path"])
-        plugin_root = (Path(datastores.DATADIR) / "plugins" / ds["pack"]).resolve()
+        plugin_root = (datastores.data("plugins") / ds["pack"]).resolve()
         try:
             # `abs_path` is resolved: a `path:` with `..` or a symlink that
             # leads out of the plugin is never touched — the gateway must not

@@ -3,6 +3,21 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.13.0 · 2026-12-06
+
+- **The gateway reads its data from the app's layout: part 2 of clodia-platform#750.**
+  - **No container paths left in the gateway.**
+    - Every former read of `CLODIA_DATA`, `CLODIA_TOOLS_STATE_DIR`, `CLODIA_VAULT_DIR`, `CLODIA_SECRETS_DIR`, `CLODIA_PKI_*`, `CLODIA_CA_CRT`, `CLODIA_TOPICS_ROOT`, `CLODIA_SPAWNS_ROOT` and `CLODIA_SHARED_ROOT`, and every `/datadir` default, goes through `clodia_common.paths`.
+    - **Where things live:** vault, topics store, state, secrets and public PKI under `gateway/`; seeds in `seeds/`; packs and plugins at the root; transfers in `transfers/`; logs in `logs/`.
+    - **Old relative paths** go through the shared `legacy()` map. The instance records of the datastores keep their relative form and stay valid after #758.
+  - **Decision state:** it lives in `gateway/state/`, created at 0700 level by level. The container-era migration between a shared datadir and a gateway-only state volume (#80) is removed.
+  - **Pack MCP servers:** they receive `CLODIA_HOME` instead of `CLODIA_DATA`.
+  - **Tests:**
+    - every test sets `CLODIA_HOME`;
+    - the #545 guard now fails on any container path in the gateway's code;
+    - the suite never touches the real `~/ClodiaShared`.
+  - **What still waits:** the orchestrator keeps its old paths until part 3. Until then the native backends still get the interim roots under `<data>/backend`.
+
 ## 0.12.2 · 2026-12-04
 
 - **The courier's mail post now reads (owner's format):**

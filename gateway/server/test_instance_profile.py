@@ -12,20 +12,21 @@ from . import instance_profile as ip
 class InstanceProfileGatewayTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        self._old_env = os.environ.get("CLODIA_DATA")
-        os.environ["CLODIA_DATA"] = self.tmp.name
+        self._old_env = os.environ.get("CLODIA_HOME")
+        os.environ["CLODIA_HOME"] = self.tmp.name
         ip._CACHE = None
 
     def tearDown(self) -> None:
         if self._old_env is None:
-            os.environ.pop("CLODIA_DATA", None)
+            os.environ.pop("CLODIA_HOME", None)
         else:
-            os.environ["CLODIA_DATA"] = self._old_env
+            os.environ["CLODIA_HOME"] = self._old_env
         ip._CACHE = None
         self.tmp.cleanup()
 
     def _write(self, text: str) -> None:
-        (Path(self.tmp.name) / ip.PROFILE_FILENAME).write_text(text, encoding="utf-8")
+        ip._profile_path().parent.mkdir(parents=True, exist_ok=True)      # gateway/state (#750)
+        ip._profile_path().write_text(text, encoding="utf-8")
         ip.load(force=True)
 
     def test_absent_is_full_everything_allowed(self) -> None:

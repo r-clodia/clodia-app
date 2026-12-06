@@ -35,8 +35,7 @@ class _Env(unittest.TestCase):
         self.root = self.base / "audit"
         env = patch.dict(os.environ, {"CLODIA_AUDIT_DIR": str(self.root),
                                       "CLODIA_AUDIT_KEY_DIR": str(self.base / "k"),
-                                      "CLODIA_VAULT_DIR": str(self.base / "vault"),
-                                      "CLODIA_DATA": str(self.base / "data")})
+                                      })
         env.start()
         self.addCleanup(env.stop)
 
@@ -159,7 +158,8 @@ class PkiTests(_Env):
         from . import pki_mint
         certs = self.base / "certs"
         certs.mkdir()
-        rf = self.base / "revoked.json"
+        rf = self.base / "gateway" / "pki" / "revoked.json"       # the layout (#750)
+        rf.parent.mkdir(parents=True, exist_ok=True)
         rf.write_text(json.dumps({"revoked": ["minerva", "ophelia"]}))
 
         def fake(name, pubkey_pem="", force=False):
@@ -170,7 +170,7 @@ class PkiTests(_Env):
             return str(certs / f"{name}.crt")
         wrapped = pki_mint._audited_issuer(fake)
         with patch.object(pki_mint, "_certs_dir", return_value=certs), \
-                patch.dict(os.environ, {"CLODIA_PKI_REVOKED": str(rf)}):
+                patch.dict(os.environ, {"CLODIA_HOME": str(self.base)}):
             wrapped("minerva", force=True)
             wrapped("avvocato", force=True)       # was not revoked: no unrevoke
         acts = [(e["event"]["action"], e["event"]["resource"])
@@ -183,11 +183,11 @@ class PkiTests(_Env):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from . import pki_mint
-        rf = self.base / "revoked.json"
+        rf = self.base / "gateway" / "pki" / "revoked.json"       # the layout (#750)
+        rf.parent.mkdir(parents=True, exist_ok=True)
         rf.write_text(json.dumps({"revoked": ["davide"]}))
-        with patch.dict(os.environ, {"CLODIA_SECRETS_DIR": str(self.base / "secrets"),
-                                     "CLODIA_PKI_CERTS": str(self.base / "pki" / "certs"),
-                                     "CLODIA_PKI_REVOKED": str(rf)}):
+        with patch.dict(os.environ, {"CLODIA_HOME": str(self.base),
+                                     }):
             pki_mint.init_ca()
             pub = Ed25519PrivateKey.generate().public_key().public_bytes(
                 serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)

@@ -58,10 +58,11 @@ from .manifest import (
     build_registry,
     check_namespace,
 )
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.connectors")
 
-_DATA = Path(os.environ.get("CLODIA_DATA", "/datadir"))
+_DATA = _paths.home()            # packs/ and plugins/ sit at the root of the layout (#750)
 
 #: Directory where the agent-server writes the metadata of an installed pack.
 PACKS_DIR = "packs"
@@ -108,12 +109,9 @@ PRUNE_AFTER_S = 300.0
 
 
 def _first_seen_path() -> Path:
-    """In the gateway-only state dir when there is one (#80), else next to
-    the packs' data dir — never in a directory the tests did not choose."""
-    if os.environ.get("CLODIA_TOOLS_STATE_DIR"):
-        from .. import state_paths
-        return state_paths.state_path("connectors-first-seen.json")
-    return _DATA / "clodia-tools-connectors-first-seen.json"
+    """In the gateway's state dir (#80, #750)."""
+    from .. import state_paths
+    return state_paths.state_path("connectors-first-seen.json")
 
 
 def _first_seen(dirs: list[str], *, prune: bool = False) -> dict[str, float]:

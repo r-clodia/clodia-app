@@ -34,12 +34,12 @@ class ServiceRoleMintTests(unittest.TestCase):
         # `ophelia` has a key too: the refusal of the service role on another
         # agent must come from the rule, not from a missing identity.
         for agent in ("clodia", "ophelia"):
-            kd = Path(tmp.name) / "agents" / agent
+            kd = Path(tmp.name) / "gateway" / "secrets" / "agents" / agent   # #750 layout
             kd.mkdir(parents=True)
             (kd / "identity.key").write_bytes(Ed25519PrivateKey.generate().private_bytes(
                 serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                 serialization.NoEncryption()))
-        env = patch.dict(os.environ, {"CLODIA_SECRETS_DIR": tmp.name,
+        env = patch.dict(os.environ, {"CLODIA_HOME": str(tmp.name),
                                       "CLODIA_ORCHESTRATOR_SECRET": "s"})
         env.start()
         self.addCleanup(env.stop)
@@ -225,8 +225,8 @@ class AMountDoesNotChangeOwnerTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.vault_dir = Path(tmp.name) / "vault"
-        env = patch.dict(os.environ, {"CLODIA_VAULT_DIR": str(self.vault_dir),
+        self.vault_dir = Path(tmp.name) / "gateway" / "vault"          # #750 layout
+        env = patch.dict(os.environ, {"CLODIA_HOME": str(tmp.name),
                                       "CLODIA_AUDIT_DIR": str(Path(tmp.name) / "audit"),
                                       "CLODIA_AUDIT_KEY_DIR": str(Path(tmp.name) / "k")})
         env.start()
@@ -386,12 +386,7 @@ class PackImportEndToEndTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
         env = patch.dict(os.environ, {
-            "CLODIA_SECRETS_DIR": str(base / "secrets"),
-            "CLODIA_CA_CRT": str(base / "secrets" / "ca" / "ca.crt"),
-            "CLODIA_PKI_CERTS": str(base / "pki" / "certs"),
-            "CLODIA_PKI_REVOKED": str(base / "pki" / "revoked.json"),
-            "CLODIA_DATA": str(base / "data"),
-            "CLODIA_VAULT_DIR": str(base / "vault"),
+            "CLODIA_HOME": str(base),
             "CLODIA_AUDIT_DIR": str(base / "audit"),
             "CLODIA_AUDIT_KEY_DIR": str(base / "k"),
         })

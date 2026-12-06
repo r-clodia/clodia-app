@@ -69,7 +69,7 @@ class _Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name)
-        env = patch.dict(os.environ, {"CLODIA_DATA": str(self.data),
+        env = patch.dict(os.environ, {"CLODIA_HOME": str(self.data),
                                       "CLODIA_SERVICE_ISOLATION": "off"})
         env.start()
         self.addCleanup(env.stop)

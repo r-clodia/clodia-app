@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 
 from ..whitelist import agent_name
+from clodia_common import paths as _paths
 
 # Convenzione di piattaforma (come Clodia Primal e l'endpoint /memories della
 # webui): l'indice/note dell'agente è `MEMORY.md` (+ eventuali altri file .md).
@@ -35,8 +36,7 @@ def _seed_of(name: str) -> str:
 
 def memory_dir(name: str | None = None) -> Path:
     seed = _seed_of(name or agent_name())
-    base = os.environ.get("CLODIA_DATA", "/datadir")
-    d = Path(base) / "agents" / seed / "memory"
+    d = _paths.seeds() / seed / "memory"          # #750
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -147,8 +147,7 @@ _MAX_DOC_BYTES = 25 * 1024 * 1024  # 25MB per documento
 
 def files_dir(name: str | None = None) -> Path:
     seed = _seed_of(name or agent_name())
-    base = os.environ.get("CLODIA_DATA", "/datadir")
-    d = Path(base) / "agents" / seed / "files"
+    d = _paths.seeds() / seed / "files"           # #750
     d.mkdir(parents=True, exist_ok=True)
     return d
 

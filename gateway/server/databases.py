@@ -292,7 +292,7 @@ def restore(kind: str, name: str, *, by: str, clearance: str | None) -> dict:
 
 
 def _export_root() -> Path:
-    return Path(datastores.DATADIR) / "deleted"
+    return datastores.data("deleted")
 
 
 def _export_dir(kind: str, name: str) -> Path:
@@ -411,7 +411,7 @@ def delete(kind: str, name: str, *, by: str, clearance: str | None,
         if d is not None:
             shutil.rmtree(d, ignore_errors=True)
         raise
-    rel = str(d.relative_to(Path(datastores.DATADIR)))
+    rel = datastores.rel_of(d)
     cat.set_tombstone_export(kind, name, rel)
     removed, failed = [], []                                          # 3. the rest
     for s in scopes:

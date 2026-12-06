@@ -11,6 +11,8 @@
 """
 from __future__ import annotations
 
+import os
+
 import asyncio
 import json
 import shutil
@@ -52,7 +54,7 @@ class _Base(unittest.TestCase):
         self.svc = TopicService(LocalFsStorage(tempfile.mkdtemp(prefix="topics684-")))
         from . import state_paths
         for p in [
-            patch.object(datastores, "DATADIR", str(self.root)),
+            patch.dict(os.environ, {"CLODIA_HOME": str(self.root)}),
             patch.object(state_paths, "state_path", lambda name: self.state / name),
             patch.object(cat, "_path", lambda: self.state / "data-catalog.json"),
             patch.object(cat, "_tomb_path", lambda: self.state / "data-tombstones.json"),
@@ -146,7 +148,7 @@ class CreateTests(_Base):
         self.assertEqual("SEAL-2", out["tier"])
         self.assertEqual("Libri di Tomato", out["purpose"])
         self.assertTrue(out["pii"])                         # inherited
-        f = self.root / "datastores" / "assetti-contabili" / "contabilita" / "tomato.db"
+        f = self.root / "gateway/datastores" / "assetti-contabili" / "contabilita" / "tomato.db"
         self.assertTrue(f.is_file())
         conn = sqlite3.connect(f)
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -200,8 +202,8 @@ class CreateTests(_Base):
         self.imp("tomato", out["id"])
         res = databases.delete("datastore", out["id"], by="davide", clearance="SEAL-4")
         self.assertEqual(["SEAL-2/tomato"], res["imports_removed"])
-        self.assertTrue((self.root / res["export_dir"] / "contabilita__tomato.db").is_file())
-        self.assertFalse((self.root / "datastores/assetti-contabili/contabilita/tomato.db").exists())
+        self.assertTrue((datastores.data(res["export_dir"]) / "contabilita__tomato.db").is_file())
+        self.assertFalse((self.root / "gateway/datastores/assetti-contabili/contabilita/tomato.db").exists())
         self.assertNotIn(out["id"], datastores.instance_registry())
         with self.assertRaises(PermissionError):
             self.create()
@@ -211,7 +213,7 @@ class CreateTests(_Base):
         # clodia-logic moves plugins/<pack>/ and datastores/<pack>/ to the archive
         import shutil
         shutil.move(str(self.plugin), str(self.root / "plugins-archive" / "a"))
-        shutil.move(str(self.root / "datastores" / "assetti-contabili"),
+        shutil.move(str(self.root / "gateway/datastores" / "assetti-contabili"),
                     str(self.root / "plugins-archive" / "a" / "datastores"))
         self.assertEqual([], datastores.instances())
         self.assertIsNone(datastores.find_instance(out["id"]))
@@ -226,7 +228,7 @@ class CreateTests(_Base):
         self.assertIn("archiviata", str(c.exception))
         # … and putting its file back makes it usable again
         shutil.move(str(self.root / "plugins-archive" / "a" / "datastores"),
-                    str(self.root / "datastores" / "assetti-contabili"))
+                    str(self.root / "gateway/datastores" / "assetti-contabili"))
         self.assertEqual(out["id"], datastores.find_instance(out["id"])["pack"] + "/"
                          + datastores.find_instance(out["id"])["name"])
         self.assertIsNone(datastores.instances()[0]["archived_at"])
@@ -376,7 +378,7 @@ class LegacyMigrationTests(_Base):
         self.assertTrue(self.legacy.is_file())                   # dry run: nothing moved
         before = self.legacy.read_bytes()
         mig.apply(rows)
-        new = self.root / "datastores/assetti-contabili/contabilita/tomato.db"
+        new = self.root / "gateway/datastores/assetti-contabili/contabilita/tomato.db"
         self.assertFalse(self.legacy.exists())
         self.assertEqual(before, new.read_bytes())               # same bytes
         iid = "assetti-contabili/contabilita:tomato"
@@ -388,7 +390,7 @@ class LegacyMigrationTests(_Base):
             self.assertEqual([iid], names)
         self.assertEqual(iid, datastores.find_instance(iid)["pack"] + "/"
                          + datastores.find_instance(iid)["name"])
-        m = json.loads((self.root / "datastores" / mig.MAP_FILE).read_text())
+        m = json.loads((self.root / "gateway/datastores" / mig.MAP_FILE).read_text())
         self.assertEqual({"datastore:assetti-contabili/contabilita": f"datastore:{iid}"},
                          m["map"])
         # idempotent
@@ -445,7 +447,7 @@ class LegacyMigrationTests(_Base):
 
     def test_a_file_already_in_place_is_adopted(self):
         self.write_manifest()
-        dst = self.root / "datastores/assetti-contabili/contabilita/tomato.db"
+        dst = self.root / "gateway/datastores/assetti-contabili/contabilita/tomato.db"
         dst.parent.mkdir(parents=True)
         self.legacy.replace(dst)
         rows = mig.candidates()
@@ -640,7 +642,7 @@ class ProxyProcessTests(_Base):
         where = next(t for t in tools if t.name == "contabilita.where")
         self.assertIn("instance", where.inputSchema["properties"])
         for name in ("tomato", "uncommon"):
-            f = self.root / "datastores/assetti-contabili/contabilita" / f"{name}.db"
+            f = self.root / "gateway/datastores/assetti-contabili/contabilita" / f"{name}.db"
             conn = sqlite3.connect(f)
             self.assertEqual(0, conn.execute("SELECT count(*) FROM movimenti").fetchone()[0])
             conn.close()
@@ -662,7 +664,7 @@ class SchemaMigrationTests(_Base):
         (self.mdir / f"{n:03d}_step.sql").write_text(sql, encoding="utf-8")
 
     def cols(self, name):
-        conn = sqlite3.connect(self.root / "datastores/assetti-contabili/contabilita" / f"{name}.db")
+        conn = sqlite3.connect(self.root / "gateway/datastores/assetti-contabili/contabilita" / f"{name}.db")
         try:
             return [r[1] for r in conn.execute("PRAGMA table_info(fatture)")]
         finally:
@@ -678,7 +680,7 @@ class SchemaMigrationTests(_Base):
             self.assertEqual((0, 2), (row["from"], row["to"]))
             b = Path(row["backup"])
             self.assertTrue(b.is_file())
-            self.assertEqual(self.root / "migrations", b.parent)
+            self.assertEqual(self.root / "gateway/migrations", b.parent)
             conn = sqlite3.connect(b)
             self.assertNotIn("valuta", [r[1] for r in conn.execute("PRAGMA table_info(fatture)")])
             conn.close()
@@ -692,7 +694,7 @@ class SchemaMigrationTests(_Base):
 
     def test_a_failure_rolls_back_only_that_instance(self):
         # uncommon already has the column the migration adds: it fails there
-        conn = sqlite3.connect(self.root / "datastores/assetti-contabili/contabilita/uncommon.db")
+        conn = sqlite3.connect(self.root / "gateway/datastores/assetti-contabili/contabilita/uncommon.db")
         conn.execute("ALTER TABLE fatture ADD COLUMN valuta TEXT")
         conn.commit()
         conn.close()
@@ -704,7 +706,7 @@ class SchemaMigrationTests(_Base):
         self.assertEqual(["assetti-contabili/contabilita:uncommon"],
                          [r["id"] for r in rep["failed"]])
         self.assertTrue(Path(rep["failed"][0]["backup"]).is_file())
-        conn = sqlite3.connect(self.root / "datastores/assetti-contabili/contabilita/uncommon.db")
+        conn = sqlite3.connect(self.root / "gateway/datastores/assetti-contabili/contabilita/uncommon.db")
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         conn.close()
         self.assertNotIn("extra", tables)                    # rolled back as a whole

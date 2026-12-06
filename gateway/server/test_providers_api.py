@@ -18,7 +18,7 @@ import warnings
 def main() -> int:
     warnings.filterwarnings("ignore")
     tmp = tempfile.mkdtemp(prefix="clodia-providers-test-")
-    os.environ["CLODIA_VAULT_DIR"] = tmp
+    os.environ["CLODIA_HOME"] = tmp
     os.environ["CLODIA_PROVIDER_PRINCIPALS"] = "clodia"
 
     # ricarica i moduli con l'env di test

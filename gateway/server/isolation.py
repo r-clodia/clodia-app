@@ -124,8 +124,10 @@ def guarded_dirs() -> list[Path]:
     # segreti, e la prima mossa di chiunque sarebbe spegnere il controllo.
     # Quella metà del problema la chiude #80, non i bit di permesso.
     if state_paths.is_isolated():
-        out.append(state_paths.state_dir())
-    out.append(state_paths.shared_dir() / "secrets")
+        from clodia_common import paths as _p
+        out.append(_p.gateway_state())      # not state_dir(): it creates the dir
+    from clodia_common import paths as _paths
+    out.append(_paths.gateway_secrets())
     visti: list[Path] = []
     for d in out:
         if d not in visti and d.is_dir():

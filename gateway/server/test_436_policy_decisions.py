@@ -38,13 +38,13 @@ class _Env(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
         self.data = base / "data"
-        (self.data / "agents" / "avvocato").mkdir(parents=True)
-        self.seed = self.data / "agents" / "avvocato" / "agent.yaml"
+        (self.data / "seeds" / "avvocato").mkdir(parents=True)          # #750 layout
+        self.seed = self.data / "seeds" / "avvocato" / "agent.yaml"
         self.seed.write_text("tool_permissions: [topic.open]\n")
         self.root = base / "audit"
         env = patch.dict(os.environ, {"CLODIA_AUDIT_DIR": str(self.root),
                                       "CLODIA_AUDIT_KEY_DIR": str(base / "k"),
-                                      "CLODIA_DATA": str(self.data)})
+                                      "CLODIA_HOME": str(self.data)})
         env.start()
         self.addCleanup(env.stop)
 

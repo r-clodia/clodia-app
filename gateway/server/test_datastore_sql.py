@@ -204,12 +204,12 @@ class AuditTests(unittest.TestCase):
     def test_refusal_is_audited(self) -> None:
         with TemporaryDirectory() as tmp:
             db = _seeded_db(tmp)
-            with patch.dict("os.environ", {"CLODIA_VAULT_DIR": tmp}):
+            with patch.dict("os.environ", {"CLODIA_HOME": str(tmp)}):
                 with self.assertRaises(ValueError):
                     datastore_sql.read(
                         _entry(db), {"query": "DROP TABLE contacts"}, agent="messaggero")
             righe = [json.loads(x) for x in
-                     (Path(tmp) / "datastore-audit.log").read_text().splitlines()]
+                     (Path(tmp) / "gateway" / "vault" / "datastore-audit.log").read_text().splitlines()]
         self.assertEqual(righe[-1]["result"], "REFUSED")
         self.assertEqual(righe[-1]["action"], "datastore.read")
         self.assertEqual(righe[-1]["target"], "base-pack/contacts")

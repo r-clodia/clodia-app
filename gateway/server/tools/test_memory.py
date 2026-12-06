@@ -10,12 +10,12 @@ from . import memory
 class MemoryDocumentIndexTest(TestCase):
     def test_document_metadata_is_synchronized_without_content(self) -> None:
         with TemporaryDirectory() as tmp:
-            with patch.dict("os.environ", {"CLODIA_DATA": tmp}), \
+            with patch.dict("os.environ", {"CLODIA_HOME": str(tmp)}), \
                     patch.object(memory, "agent_name", return_value="helper"):
                 memory.write("# Memory Index\n\nNota esistente.\n")
                 memory.put_document_bytes("report.pdf", b"secret payload")
 
-                index = Path(tmp) / "agents" / "helper" / "memory" / "MEMORY.md"
+                index = Path(tmp) / "seeds" / "helper" / "memory" / "MEMORY.md"
                 body = index.read_text()
                 self.assertIn("Nota esistente.", body)
                 self.assertIn("## Documenti", body)
@@ -32,7 +32,7 @@ class MemoryDocumentIndexTest(TestCase):
 
     def test_memory_write_preserves_generated_document_index(self) -> None:
         with TemporaryDirectory() as tmp:
-            with patch.dict("os.environ", {"CLODIA_DATA": tmp}), \
+            with patch.dict("os.environ", {"CLODIA_HOME": str(tmp)}), \
                     patch.object(memory, "agent_name", return_value="helper"):
                 memory.put_document_bytes("design.docx", b"123")
                 memory.write("# Note\n\nAggiornate.")
@@ -52,10 +52,10 @@ class MemoryDocumentIndexTest(TestCase):
 
     def test_write_to_lowercase_memory_md_hits_canonical_file(self) -> None:
         with TemporaryDirectory() as tmp:
-            with patch.dict("os.environ", {"CLODIA_DATA": tmp}), \
+            with patch.dict("os.environ", {"CLODIA_HOME": str(tmp)}), \
                     patch.object(memory, "agent_name", return_value="helper"):
                 memory.write("nota via lowercase", filename="memory.md")
-                mem_dir = Path(tmp) / "agents" / "helper" / "memory"
+                mem_dir = Path(tmp) / "seeds" / "helper" / "memory"
                 # Nome reale su disco = canonico (robusto su FS case-insensitive:
                 # listdir riporta il case effettivo con cui il file è stato creato).
                 entries = list(os.listdir(mem_dir))

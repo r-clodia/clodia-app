@@ -15,11 +15,12 @@ import subprocess
 import sys
 import sysconfig
 from pathlib import Path
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.pack_runtime")
 
-_DATA = Path(os.environ.get("CLODIA_DATA", "/datadir"))
-_RUNTIME = _DATA / "runtime"
+_DATA = _paths.home()                 # plugins/ at the root of the layout (#750)
+_RUNTIME = _paths.packs_runtime()     # packs/_runtime until each pack has its own (#753)
 _VENV = Path(os.environ.get("CLODIA_RUNTIME_VENV", str(_RUNTIME / "venv")))
 _NPM_PREFIX = Path(os.environ.get("CLODIA_RUNTIME_NPM_PREFIX", str(_RUNTIME / "npm")))
 _NPM_CACHE = Path(os.environ.get("CLODIA_RUNTIME_NPM_CACHE", str(_RUNTIME / "cache" / "npm")))
@@ -205,8 +206,8 @@ def runtime_env(base: dict[str, str] | None = None) -> dict[str, str]:
 #: The gateway variables a pack's MCP server process may see (#540). An
 #: allowlist, never a list of what to remove: a list of exclusions forgets the
 #: next secret someone adds to the gateway's environment. Locale, certificates
-#: and proxies are how a process talks to the world; `CLODIA_DATA` is where
-#: first-party servers find their own data (e.g. contabilita, leads). What a
+#: and proxies are how a process talks to the world; `CLODIA_HOME` is where
+#: first-party servers find their own data (#750; `CLODIA_DATA` before). What a
 #: backend needs beyond these it declares in its own `env` (vault references
 #: included), where the admin who mounts it sees it.
 MCP_ENV_PASSTHROUGH = frozenset({
@@ -215,7 +216,7 @@ MCP_ENV_PASSTHROUGH = frozenset({
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
     "http_proxy", "https_proxy", "no_proxy", "all_proxy",
     "PYTHONUNBUFFERED", "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE",
-    "CLODIA_DATA",
+    "CLODIA_HOME",
 })
 MCP_ENV_PASSTHROUGH_PREFIXES = ("LC_",)
 

@@ -47,7 +47,7 @@ class _Istanza(unittest.TestCase):
         pack.mkdir(parents=True)
         (pack / "pack.yaml").write_text(json.dumps(_chat_pack()),
                                         encoding="utf-8")
-        env = patch.dict(os.environ, {"CLODIA_DATA": str(self.dir)})
+        env = patch.dict(os.environ, {"CLODIA_HOME": str(self.dir)})
         env.start()
         self.addCleanup(env.stop)
         data = patch.object(resolved, "_DATA", self.dir)

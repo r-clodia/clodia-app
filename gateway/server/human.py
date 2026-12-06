@@ -24,6 +24,7 @@ import logging
 import os
 from pathlib import Path
 from typing import Optional
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.human")
 
@@ -33,7 +34,7 @@ _TTL = 30.0
 
 
 def _seed_path(name: str) -> Path:
-    root = Path(os.environ.get("CLODIA_DATA", "/datadir"))
+    root = _paths.home()
     return root / "agents" / name / "agent.yaml"
 
 
@@ -222,7 +223,7 @@ def instance_owner() -> Optional[str]:
     confused deputy nella sua forma più pulita, e legittimato dal disegno (voce
     24, precisazione 2).
     """
-    root = Path(os.environ.get("CLODIA_DATA", "/datadir")) / "agents"
+    root = _paths.seeds()
     try:
         import yaml
         for d in sorted(root.iterdir()):

@@ -337,7 +337,7 @@ class _GoogleIstanza:
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.scrivi_pack(PACK, _google_pack())
         self.backends: list[dict] = []
-        for p in (patch.dict(os.environ, {"CLODIA_DATA": str(self.dir)}),
+        for p in (patch.dict(os.environ, {"CLODIA_HOME": str(self.dir)}),
                   patch.object(resolved, "_DATA", self.dir),
                   patch.object(resolved, "_first_seen_path",
                                lambda: self.dir / "first-seen.json"),

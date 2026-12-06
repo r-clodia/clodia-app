@@ -27,6 +27,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey, Ed25519PublicKey,
 )
 from cryptography.x509.oid import NameOID
+from clodia_common import paths as _paths
 
 # Costanti condivise col verificatore/minter storico (NON cambiare).
 TOKEN_PREFIX = "ckt1"
@@ -53,7 +54,7 @@ ROLE_AGENT_SERVER_AGENT = "clodia"
 
 
 def _secrets_dir() -> Path:
-    return Path(os.environ.get("CLODIA_SECRETS_DIR", "/datadir/secrets"))
+    return _paths.gateway_secrets()                   # clodia-platform#750
 
 
 def _agent_key_path(agent: str) -> Path:
@@ -65,15 +66,15 @@ def _ca_key_path() -> Path:
 
 
 def _ca_crt_path() -> Path:
-    return Path(os.environ.get("CLODIA_CA_CRT", str(_secrets_dir() / "ca" / "ca.crt")))
+    return _secrets_dir() / "ca" / "ca.crt"
 
 
 def _certs_dir() -> Path:
-    return Path(os.environ.get("CLODIA_PKI_CERTS", "/datadir/pki/certs"))
+    return _paths.pki_public() / "certs"
 
 
 def _revoked_file() -> Path:
-    return Path(os.environ.get("CLODIA_PKI_REVOKED", "/datadir/pki/revoked.json"))
+    return _paths.pki_public() / "revoked.json"
 
 
 def _b64e(data: bytes) -> str:
@@ -279,10 +280,10 @@ def issue_agent_identity(agent: str, force: bool = False) -> str:
 
 
 def _native_agents() -> list[str]:
-    """Agent NON-human dal catalogo (`${CLODIA_DATA}/agents/<name>/agent.yaml`).
+    """Agent NON-human dal catalogo (`<seeds>/<name>/agent.yaml`, #750).
     Gli umani generano il keypair nel browser → mai issuance server-side."""
     import yaml
-    base = Path(os.environ.get("CLODIA_DATA", "/datadir")) / "agents"
+    base = _paths.seeds()
     out: list[str] = []
     if not base.is_dir():
         return out

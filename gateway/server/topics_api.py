@@ -29,10 +29,11 @@ from .topics.local_fs import LocalFsStorage
 from .topics.service import (VALID_TIER, MESSAGE_KINDS, MAX_TRANSPORT_LABEL, SCHEMA_VERSION, TopicError, TopicService,
                              normalize_meta_v2, topic_links)
 from .topics.storage import VersionConflict
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.topics")
 
-_ROOT = os.environ.get("CLODIA_TOPICS_ROOT", "/datadir/clodia-vault/topics-store")
+_ROOT = str(_paths.topics_store())                    # clodia-platform#750
 _svc: TopicService | None = None
 
 

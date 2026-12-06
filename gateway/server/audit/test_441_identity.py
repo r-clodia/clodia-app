@@ -48,12 +48,12 @@ class IdentityTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
         self.root = base / "audit"
-        certs = base / "certs"
-        certs.mkdir()
+        certs = base / "gateway" / "pki" / "certs"                   # #750 layout
+        certs.mkdir(parents=True)
         self.serial = _write_cert(certs / "clodia.crt", "clodia")
         env = patch.dict(os.environ, {"CLODIA_AUDIT_DIR": str(self.root),
                                       "CLODIA_AUDIT_KEY_DIR": str(base / "key"),
-                                      "CLODIA_PKI_CERTS": str(certs)})
+                                      "CLODIA_HOME": str(base)})
         env.start()
         self.addCleanup(env.stop)
 
