@@ -352,6 +352,7 @@ class RootSuiteViaSudo(unittest.TestCase):
                        }.items():
             env[k] = os.path.join(tmp, sub)
         env["HOME"] = tmp
+        env["CLODIA_HOME"] = os.path.join(tmp, "home")       # the layout (#750)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         done = subprocess.run(
             ["sudo", "-n", "env", *[f"{k}={v}" for k, v in env.items()],
