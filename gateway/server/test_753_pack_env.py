@@ -157,6 +157,17 @@ class RollbackTests(_Home):
         self.assertTrue(pr.install_pack_env("p")["unchanged"])
 
 
+class DeclaredOnlyTests(_Home):
+    def test_no_packages_builds_from_the_declarations(self):
+        """#763: the verb with `packages: []` rebuilds, records nothing extra."""
+        self.pack("p", {"pl": {"requirements": ["mcp>=1.2,<2"]}})
+        res = pr.install_npm("p", [])
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["packages"], [])
+        self.assertIn("mcp-1.2.dist-info", self.site("p"))
+        self.assertFalse((self.home / "packs" / "_env" / "p" / "extra.json").exists())
+
+
 class RefusalTests(_Home):
     def test_urls_and_shell_fragments_are_refused(self):
         self.pack("p", {"pl": {}})

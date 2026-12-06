@@ -390,11 +390,17 @@ def _sanitize_rag_collections(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
-def _sanitize_requires(raw: Any) -> dict[str, list[str]]:
-    """Dipendenze curated del plugin (pack ops): {bin|npm|pip|system: [str]}.
-    Solo dichiarazione — l'esecuzione è dell'agente pack_ops (Sysadmin), che
-    installa esclusivamente ciò che è dichiarato qui."""
-    out: dict[str, list[str]] = {}
+#: The fields of a `requires.node_git` entry (clodia-platform#753): the
+#: gateway's pack env installer validates them, this only keeps their shape.
+_NODE_GIT_FIELDS = ("name", "repo", "ref", "path")
+
+
+def _sanitize_requires(raw: Any) -> dict[str, list]:
+    """Dipendenze curated del plugin (pack ops): {bin|npm|pip|system: [str]},
+    più `node_git: [{name, repo, ref, path}]` (#753, sorgenti Node fissati a un
+    commit). Solo dichiarazione — l'installazione è del gateway, nell'ambiente
+    del pack, ed esclusivamente di ciò che è dichiarato qui."""
+    out: dict[str, list] = {}
     if not isinstance(raw, dict):
         return out
     for tier in ("bin", "npm", "pip", "system"):
@@ -403,6 +409,10 @@ def _sanitize_requires(raw: Any) -> dict[str, list[str]]:
             clean = [str(v).strip() for v in vals if str(v).strip()]
             if clean:
                 out[tier] = clean
+    git = [{k: str(e[k]).strip() for k in _NODE_GIT_FIELDS if str(e.get(k) or "").strip()}
+           for e in raw.get("node_git") or [] if isinstance(e, dict)]
+    if git:
+        out["node_git"] = git
     return out
 
 

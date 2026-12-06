@@ -54,6 +54,27 @@ def _pip_npm(kind: str, verb: str, pack: str, packages: list, principal: str,
         gaps.extend({"kind": kind, "package": p, "detail": str(detail)[:300]} for p in pkgs)
 
 
+def _node_git(pack: str, sources: list, principal: str, done: list, gaps: list) -> None:
+    """Git-pinned Node sources (#763) with no npm package beside them: an
+    `install_npm` with no package builds the pack's env from its declarations,
+    which is where the gateway reads `requires.node_git`."""
+    names = [str((s or {}).get("name") or "?") for s in sources]
+    try:
+        status, data = gateway_pdp.gw_tool("packs.install_npm",
+                                           {"pack": pack, "packages": []}, principal)
+    except Exception as e:  # noqa: BLE001
+        gaps.extend({"kind": "node_git", "source": n, "detail": f"chiamata fallita: {e}"}
+                    for n in names)
+        return
+    result = (data or {}).get("result") or {}
+    if status == 200 and result.get("ok"):
+        done.extend(f"node_git:{n}" for n in names)
+    else:
+        detail = result.get("stderr_tail") or (data or {}).get("error") or f"HTTP {status}"
+        gaps.extend({"kind": "node_git", "source": n, "detail": str(detail)[:300]}
+                    for n in names)
+
+
 def _bin_checks(pack: str, commands: list, principal: str, done: list, gaps: list) -> None:
     """Read-only: `check_command` non installa nulla, un binario di sistema non
     si mette da un pacchetto pip/npm. Serve solo a dire se manca."""
@@ -121,6 +142,8 @@ def run_logical_setup(name: str, decls: dict, principal: str) -> dict:
     req = decls.get("requires") or {}
     _pip_npm("pip", "packs.install_pip", name, req.get("pip") or [], principal, done, gaps)
     _pip_npm("npm", "packs.install_npm", name, req.get("npm") or [], principal, done, gaps)
+    if req.get("node_git") and not req.get("npm"):
+        _node_git(name, req["node_git"], principal, done, gaps)
     _bin_checks(name, (req.get("bin") or []) + (req.get("system") or []), principal, done, gaps)
     _rag_collections(decls.get("rag_collections") or [], principal, done, gaps)
     # datastores: no action here on purpose. A structure ships no file: its
