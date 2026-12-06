@@ -166,8 +166,6 @@ pub fn child_path(inherited: Option<&str>) -> String {
 
 /// The environment of a child (ADR 0001 §3, issue #749 "Env passed to children").
 pub fn child_env(launch: &Launch, data_dir: &Path, bundle: &Path) -> Vec<(String, String)> {
-    let backend = data_dir.join("backend");
-    let p = |sub: &str| backend.join(sub).to_string_lossy().into_owned();
     vec![
         ("CLODIA_GATEWAY_PORT".into(), launch.gateway_port.to_string()),
         ("CLODIA_ORCH_PORT".into(), launch.orchestrator_port.to_string()),
@@ -181,13 +179,6 @@ pub fn child_env(launch: &Launch, data_dir: &Path, bundle: &Path) -> Vec<(String
         // The one data root and the read-only code (#750).
         ("CLODIA_HOME".into(), data_dir.to_string_lossy().into_owned()),
         ("CLODIA_BUNDLE_ROOT".into(), bundle.to_string_lossy().into_owned()),
-        // Until #750 gives both backends one CLODIA_HOME layout: the data roots
-        // they read today, under the app's data directory instead of a container.
-        ("CLODIA_DATA".into(), p("data")),
-        ("CLODIA_TOOLS_STATE_DIR".into(), p("gateway-state")),
-        ("CLODIA_VAULT_DIR".into(), p("data/clodia-vault")),
-        ("CLODIA_SHARED_ROOT".into(), p("shared")),
-        ("CLODIA_SPAWNS_ROOT".into(), p("data/spawns")),
     ]
 }
 

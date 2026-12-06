@@ -12,12 +12,13 @@ from fastapi import APIRouter, HTTPException, Request
 
 from ..sdk_runtime.session import manager
 from ..transfer_crypto import decrypt_file, encrypt_file, public_b64, public_from_b64
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("agent-server.transfers")
 
 router = APIRouter(prefix="/internal/transfers", tags=["internal-transfers"])
 
-SHARED_ROOT = Path(os.environ.get("CLODIA_SHARED_ROOT", "/shared"))
+SHARED_ROOT = _paths.transfers()                      # clodia-platform#750
 EXCHANGES = SHARED_ROOT / "exchanges"
 GATEWAY_PUBLIC = SHARED_ROOT / "gateway.pub"
 MAX_BYTES = int(os.environ.get("CLODIA_TRANSFER_MAX_BYTES", str(256 * 1024 * 1024)))

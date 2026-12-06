@@ -50,7 +50,7 @@ class _ConDatadirTemporanea(unittest.TestCase):
     def setUp(self) -> None:
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        p = patch.dict(os.environ, {"CLODIA_DATA": d.name})
+        p = patch.dict(os.environ, {"CLODIA_HOME": d.name})
         p.start()
         self.addCleanup(p.stop)
 
@@ -105,7 +105,7 @@ class DueStreamNonSiCancellanoTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        p = patch.dict(os.environ, {"CLODIA_DATA": d.name})
+        p = patch.dict(os.environ, {"CLODIA_HOME": d.name})
         p.start()
         self.addCleanup(p.stop)
         agents._stream_di_proxy.clear()
@@ -167,7 +167,7 @@ class UnaMenzioneAUnProxyAssenteLoDiceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        p = patch.dict(os.environ, {"CLODIA_DATA": d.name})
+        p = patch.dict(os.environ, {"CLODIA_HOME": d.name})
         p.start()
         self.addCleanup(p.stop)
         self.agents = {

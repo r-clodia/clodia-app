@@ -18,6 +18,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from clodia_common import paths as _paths
 
 FILENAME = "channel-bindings.json"
 
@@ -29,7 +30,7 @@ _last_good: dict = {}
 
 
 def _data_dir() -> Path:
-    return Path(os.environ.get("CLODIA_DATA", "/datadir"))
+    return _paths.orch_state()            # channel-bindings.json (#750)
 
 
 def _copy(bindings: dict) -> dict:

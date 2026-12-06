@@ -157,7 +157,7 @@ def cmd_new(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="clodia",
-        description="Clodia agent-server CLI — singleton Clodia session su /Users/erreclaudea/erre-claudia.",
+        description="Clodia agent-server CLI — singleton Clodia session.",
     )
     p.add_argument("--version", action="version", version=f"clodia agent-server {__version__}")
     p.add_argument("--policy", action="store_true", help="Print operational policy and exit")

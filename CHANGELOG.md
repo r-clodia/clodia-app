@@ -3,6 +3,16 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.14.0 · 2026-12-06
+
+- **The orchestrator reads its data from the app's layout too: part 3 of clodia-platform#750.**
+  - **`config.data_path(rel)`:** goes through the shared `paths.legacy` map. `agents` becomes `seeds/`, secrets and PKI go under `gateway/`, packs, plugins and logs to their own directories, and the rest to `agents/` (the orchestrator's state). The orchestrator and the gateway therefore always find the same files.
+  - **Direct readers moved:** trifecta reset, presence, channel bindings and transfers.
+  - **No developer paths:** the profile logo resolves inside the layout. The seedless kinds (ada, looper) use the code as their working directory, and every kind keeps its chats in `agents/sessions/<kind>`. Nothing points at `/Users/erreclaudea` any more.
+  - **Spawn guards:** `file_guard` protects the whole `gateway/` subtree, and the bundle is `CLODIA_BUNDLE_ROOT`. `boundary_check` guards the vault, the topics store and the seeds where they now are. The content-store hardening resolves each store through `data_path`; before, it would have touched the wrong directories.
+  - **CI guard:** `scripts/check_no_container_paths.py` (run by the scripts tests of the check-versions job) fails when `/datadir`, `/gateway-state`, `/shared`, the `/clodia` mount, `/platform-src` or a developer home appears in backend code.
+  - **No interim roots:** the app no longer passes them to the native backends, and the test sandbox drops the container variables. Both backends run on `CLODIA_HOME` alone.
+
 ## 0.13.0 · 2026-12-06
 
 - **The gateway reads its data from the app's layout: part 2 of clodia-platform#750.**

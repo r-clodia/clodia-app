@@ -437,10 +437,8 @@ def _sessione_terminata(err: BaseException, ripristinata: bool, *,
 # dedicata. La storia di Clodia resta sotto agent-server/sessions/,
 # quella di Ada è in ~/ada/sessions/.
 # NB: _BUNDLE_ROOT è derivato da WORKSPACE_ROOT in config.py (path relativo
-# al file) — risolve a /Users/erreclaudea/erre-claudia in locale e a /clodia
-# in Docker, senza hardcode.
-# Per ada e looper: fallback a _BUNDLE_ROOT se il path Mac non esiste
-# (caso Docker, dove /Users/erreclaudea/... non è montato).
+# al file): la cartella del codice, senza hardcode. `_cwd` ripiega su di essa
+# quando la cartella di un agente non esiste.
 def _cwd(preferred: Path) -> Path:
     return preferred if preferred.exists() else _BUNDLE_ROOT
 
@@ -451,18 +449,18 @@ CODEX_KINDS = {"ophelia"}
 _OPHELIA_CWD = data_path("data/ophelia-workspace")
 _OPHELIA_SESSIONS = data_path("data/ophelia-sessions")
 
+# Seedless kinds (#750): the code is their cwd, their chats live in the
+# orchestrator's state — never in the read-only bundle.
 KIND_CWD = {
     "clodia": _BUNDLE_ROOT,
-    "ada":    _cwd(Path("/Users/erreclaudea/ada")),
-    "looper": _cwd(Path("/Users/erreclaudea/looper")),
+    "ada":    _BUNDLE_ROOT,
+    "looper": _BUNDLE_ROOT,
     "ophelia": _OPHELIA_CWD,
 }
 KIND_SESSIONS_DIR = {
-    "clodia": _BUNDLE_ROOT / "sessions",
-    "ada":    Path("/Users/erreclaudea/ada/sessions") if Path("/Users/erreclaudea/ada").exists()
-              else _BUNDLE_ROOT / "sessions",
-    "looper": Path("/Users/erreclaudea/looper/sessions") if Path("/Users/erreclaudea/looper").exists()
-              else _BUNDLE_ROOT / "sessions",
+    "clodia": data_path("sessions/clodia"),
+    "ada":    data_path("sessions/ada"),
+    "looper": data_path("sessions/looper"),
     "ophelia": _OPHELIA_SESSIONS,
 }
 KIND_TITLE_PREFIX = {
@@ -785,8 +783,9 @@ _SANDBOX_GID_SPAN = 1000
 _SANDBOX_KINDS = {
     k.strip() for k in os.environ.get("CLODIA_AGENT_SANDBOX_KINDS", "").split(",") if k.strip()
 }
+# Linux-only, off natively (#749): the wrapper ships with the code.
 _SANDBOX_WRAPPER = os.environ.get(
-    "CLODIA_AGENT_SANDBOX_WRAPPER", "/clodia/docker/agent-sandbox-exec.sh")
+    "CLODIA_AGENT_SANDBOX_WRAPPER", str(_BUNDLE_ROOT / "docker" / "agent-sandbox-exec.sh"))
 _uid_lock = _threading.Lock()
 _uids_in_use: set[int] = set()
 

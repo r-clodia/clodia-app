@@ -59,8 +59,8 @@ class WhatIsGuardedTests(unittest.TestCase):
     def test_the_vault_the_topic_store_and_the_seeds(self):
         """I tre posti che uno spawn non deve raggiungere: le credenziali, i
         dati di OGNI topic, e l'autorità stessa."""
-        for p in ("/datadir/clodia-vault", "/datadir/clodia-vault/topics-store",
-                  "/datadir/agents"):
+        from clodia_common import paths
+        for p in (str(paths.gateway_vault()), str(paths.topics_store()), str(paths.seeds())):
             with self.subTest(path=p):
                 self.assertIn(p, B.VIETATI)
 
