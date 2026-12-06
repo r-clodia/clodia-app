@@ -40,7 +40,7 @@ _svc: TopicService | None = None
 def _service() -> TopicService:
     global _svc
     if _svc is None:
-        _svc = TopicService(LocalFsStorage(_ROOT))
+        _svc = TopicService(LocalFsStorage(_ROOT, shared_root=_paths.local_shared()))   # #750
     return _svc
 
 

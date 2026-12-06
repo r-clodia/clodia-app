@@ -3,6 +3,16 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.15.0 · 2026-12-06
+
+- **`~/ClodiaShared` is a native folder: part 4 of clodia-platform#750, which closes it.**
+  - **Where it is:** in the desktop app the topics' shared folder (`_shared-local/…`) is the person's own `~/ClodiaShared`, outside the topics store. `local_shared_dir` in `gateway/state/settings.json` moves it.
+  - **What the person sees:** a file put there from the Finder is listed by the topic bound to it.
+  - **Containment:** a `../` path out of the folder is refused, and so is a link out of both the store and the folder.
+  - **Modes:** files 0644, directories 0755, owned by the person. The rest of the store stays 0600/0700.
+  - **Creation:** the gateway creates the folder at start.
+  - **Tests:** the suite runs with a sandboxed `HOME`, so no test can touch the real folder.
+
 ## 0.14.0 · 2026-12-06
 
 - **The orchestrator reads its data from the app's layout too: part 3 of clodia-platform#750.**

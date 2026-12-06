@@ -21,18 +21,41 @@ def _version(data: bytes) -> str:
 
 
 class LocalFsStorage(Storage):
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path, shared_root: str | Path | None = None):
+        """`shared_root` (#750): where `_shared-local/…` lives — the person's
+        `~/ClodiaShared`, outside the topics store, in the desktop app. None
+        keeps the container layout: a folder inside `root` (a bind mount)."""
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+        self.shared_root = Path(shared_root).resolve() if shared_root is not None else None
+        if self.shared_root is not None:
+            # Same uid natively: the person owns these files, no group needed.
+            self.SHARED_FILE_MODE, self.SHARED_DIR_MODE = 0o644, 0o755
+
+    def _base(self, path: str) -> tuple[Path, str]:
+        """(confining root, path below it): `_shared-local/x` → the shared root
+        when it is a native folder, else the topics store."""
+        rel = str(path).lstrip("/")
+        head, _, rest = rel.partition("/")
+        if self.shared_root is not None and head == LOCAL_SHARED_ROOT:
+            return self.shared_root, rest
+        return self.root, rel
 
     def capability(self) -> Capability:
         return Capability(name="local-fs", versioning="emulated", atomic_move=True)
 
     def _abs(self, path: str) -> Path:
-        p = (self.root / str(path).lstrip("/")).resolve()
-        if not (p == self.root or self.root in p.parents):
+        base, rel = self._base(path)
+        p = (base / rel).resolve()
+        if not (p == base or base in p.parents) and not self._in_shared(p):
             raise StorageError(f"path fuori dalla root: {path}")
         return p
+
+    def _in_shared(self, p: Path) -> bool:
+        """A topic's link into the native shared folder (#750) resolves out of
+        the store, into ~/ClodiaShared: that is allowed, nothing else."""
+        sr = self.shared_root
+        return sr is not None and (p == sr or sr in p.parents)
 
     def _is_shared(self, p: Path) -> bool:
         """`p` (già risolto, quindi ATTRAVERSO un eventuale symlink) sta sotto
@@ -44,8 +67,9 @@ class LocalFsStorage(Storage):
         file. Il resto dello storage (dati privati del topic dietro il
         gateway) resta `0o600` — la relax vale SOLO per questa sottocartella,
         di proposito."""
+        shared = self.shared_root if self.shared_root is not None else self.root / LOCAL_SHARED_ROOT
         try:
-            p.relative_to(self.root / LOCAL_SHARED_ROOT)
+            p.relative_to(shared)
             return True
         except ValueError:
             return False
@@ -166,12 +190,13 @@ class LocalFsStorage(Storage):
 
     def chmod_shared(self, path: str) -> None:
         p = self._abs(path)
-        os.chmod(p, 0o775)
+        os.chmod(p, self.SHARED_DIR_MODE)
 
     def is_symlink(self, path: str) -> bool:
         """`path` itself is a symlink (`lstat`, the link is not followed)."""
-        p = Path(os.path.normpath(self.root / str(path).lstrip("/")))
-        return (p == self.root or self.root in p.parents) and p.is_symlink()
+        base, rel = self._base(path)
+        p = Path(os.path.normpath(base / rel))
+        return (p == base or base in p.parents) and p.is_symlink()
 
     def within(self, path: str, prefix: str) -> bool:
         """`path`, resolved through every symlink, is `prefix` or below it
@@ -188,9 +213,10 @@ class LocalFsStorage(Storage):
         seguirebbero il link fino al target reale e agirebbero su quello.
         Verifica il confinamento sulla forma LESSICALE del path (nessun
         `resolve()`, di proposito) prima ancora di controllare cosa c'è."""
-        p = (self.root / str(path).lstrip("/"))
+        base, rel = self._base(path)
+        p = base / rel
         p_norm = Path(os.path.normpath(p))
-        if not (p_norm == self.root or self.root in p_norm.parents):
+        if not (p_norm == base or base in p_norm.parents):
             raise StorageError(f"path fuori dalla root: {path}")
         if not p.is_symlink():
             if not p.exists():

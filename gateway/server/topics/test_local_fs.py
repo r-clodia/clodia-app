@@ -145,3 +145,67 @@ class SharedFolderModesTests(unittest.TestCase):
         self.fs.move("data/tree", f"{self.sh}/t/tree")
         import stat
         self.assertEqual(stat.S_IMODE(os.stat(outside).st_mode), 0o700)
+
+
+from pathlib import Path  # noqa: E402
+
+from .local_fs import LocalFsStorage  # noqa: E402
+
+
+class NativeSharedFolderTests(unittest.TestCase):
+    """clodia-platform#750: in the desktop app `_shared-local/…` is the
+    person's own folder (~/ClodiaShared), outside the topics store."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.store, self.shared = base / "store", base / "ClodiaShared"
+        self.shared.mkdir()
+        self.s = LocalFsStorage(self.store, shared_root=self.shared)
+
+    def test_a_file_the_person_writes_is_listed(self):
+        (self.shared / "acme").mkdir()
+        (self.shared / "acme" / "firmato.pdf").write_bytes(b"%PDF")
+        names = [e.name for e in self.s.list("_shared-local/acme")]
+        self.assertEqual(names, ["firmato.pdf"])
+        self.assertEqual(self.s.read("_shared-local/acme/firmato.pdf").data, b"%PDF")
+
+    def test_writes_land_in_the_folder_with_owner_modes(self):
+        self.s.write("_shared-local/acme/nota.md", b"x")
+        f = self.shared / "acme" / "nota.md"
+        self.assertTrue(f.is_file())
+        self.assertEqual(f.stat().st_mode & 0o777, 0o644)
+        self.assertEqual((self.shared / "acme").stat().st_mode & 0o777, 0o755)
+        self.assertFalse((self.store / "_shared-local").exists())
+
+    def test_dot_dot_out_of_the_shared_folder_is_refused(self):
+        from .storage import StorageError
+        with self.assertRaises(StorageError):
+            self.s.read("_shared-local/../store/secret")
+        with self.assertRaises(StorageError):
+            self.s.write("_shared-local/../../etc/x", b"x")
+
+    def test_the_rest_of_the_store_stays_private(self):
+        self.s.write("SEAL-1/acme/meta.json", b"{}")
+        self.assertEqual((self.store / "SEAL-1" / "acme" / "meta.json").stat().st_mode & 0o777, 0o600)
+
+
+class NativeSharedLinkTests(NativeSharedFolderTests):
+    def test_a_topic_bound_to_a_shared_folder_lists_what_the_person_writes(self):
+        self.s.mkdir("SEAL-1/acme/files")
+        (self.shared / "acme").mkdir()
+        self.s.symlink("SEAL-1/acme/files/locale", "_shared-local/acme")
+        (self.shared / "acme" / "contratto.pdf").write_bytes(b"%PDF")     # from Finder
+        names = [e.name for e in self.s.list("SEAL-1/acme/files/locale")]
+        self.assertEqual(names, ["contratto.pdf"])
+        self.assertTrue(self.s.within("SEAL-1/acme/files/locale", "_shared-local/acme"))
+
+    def test_a_link_out_of_both_roots_is_still_refused(self):
+        import os
+        from .storage import StorageError
+        self.s.mkdir("SEAL-1/acme/files")
+        os.symlink("/etc", self.store / "SEAL-1" / "acme" / "files" / "evil")
+        with self.assertRaises(StorageError):
+            self.s.list("SEAL-1/acme/files/evil")
