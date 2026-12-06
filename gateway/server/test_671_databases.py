@@ -383,7 +383,11 @@ class ReviewFixTests(_Base):
         cat.tombstone("rag", "manuali", by="davide")
         sent = []
         euc = type("RealClient", (), {k: staticmethod(v) for k, v in _REAL_EU.items()})
-        p = patch.object(eu_corpus, "_post_json", lambda *a, **k: sent.append(a) or {})
+        # Every write reaches the engine through the router (#769): record there.
+        class _Engine:
+            def __getattr__(self, name):
+                return lambda *a, **k: sent.append((name, a)) or {}
+        p = patch.object(eu_corpus.router, "backend", lambda _c: _Engine())
         p.start()
         self.addCleanup(p.stop)
         for call in (lambda: euc.ingest_text("manuali", "d", "testo"),

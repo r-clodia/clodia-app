@@ -3,6 +3,25 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.21.0 · 2026-12-06
+
+- **Built-in RAG in the gateway: part 1 of clodia-platform#769.** It runs on SQLite + sqlite-vec, with embeddings from multilingual-e5-small through ONNX Runtime and no torch.
+  - **`server/rag/local.py`:**
+    - the store is `<data>/rag/rag.db`, in WAL mode with mode 0600;
+    - the tables mirror rag-search's, and `collections` gains `embed_model`;
+    - the vectors live in a cosine `vec0` table partitioned by collection;
+    - it covers the same operations, with the same response shapes: ingest of text and PDF, search, documents, chunks, export, remove, collections, tier and drop;
+    - the chunking is copied unchanged from rag-search.
+  - **`server/rag/embed.py`:** mean pooling, L2 normalisation, 512 tokens, the `passage:` and `query:` prefixes.
+  - **`server/rag/model.py`:** the model is downloaded at the revision pinned in `versions.toml` and checked against both sha256 before it is moved into place.
+  - **`server/rag/router.py` and `remote.py`:**
+    - the router picks an engine per collection: a collection listed under a remote in `rag.remotes` goes to that rag-search server, and everything else goes to the built-in engine;
+    - a remote's token is read from the vault (`rag_remote_<id>`), travels only in the Authorization header, and never appears in a URL, an error or a status;
+    - a remote that is down, built-in RAG that is off, or a model that is not ready all give the 502 error callers already handle.
+  - **`eu_corpus`** keeps every public function and delegates to the router. `EU_RAG_SEARCH_URL` and the ingest token are gone.
+  - **Health.** `runtime.health` reports `rag` (built-in on or off, model state, remotes with the token shown only as present or absent) instead of `rag_ingest`.
+  - **Not included, coming in part 2:** routing in the orchestrator through `/internal/rag/embed_route`, the enable/status endpoints and the Settings card, `import-jsonl` and `reembed` on the CLI, and the removal of `services/rag-search`.
+
 ## 0.20.0 · 2026-12-06
 
 - **drawio-mcp as a Node stdio backend of it-pack: the clodia-app part of clodia-platform#763.**
