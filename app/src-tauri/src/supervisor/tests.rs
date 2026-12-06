@@ -79,7 +79,8 @@ fn env_inflight_and_python() {
     let l = Launch { gateway_port: 5001, orchestrator_port: 5002, app_secret: "a".into(), orchestrator_secret: "o".into() };
     let env: std::collections::HashMap<_, _> = child_env(&l, Path::new("/d"), Path::new("/src")).into_iter().collect();
     assert_eq!(env["CLODIA_HOME"], "/d");
-    assert_eq!(env["CLODIA_GATEWAY_INTERNAL_SOCKET"], "/d/run/gw.sock");
+    let expected = Path::new("/d").join("run").join("gw.sock");
+    assert_eq!(env["CLODIA_GATEWAY_INTERNAL_SOCKET"], expected.to_string_lossy());
     let long = PathBuf::from(format!("/{}", "x".repeat(120)));
     assert!(internal_socket(&long).ends_with("gw.sock"));
     assert!(internal_socket(&long).as_os_str().len() < internal_socket(&long.join("run")).as_os_str().len() + 200);
