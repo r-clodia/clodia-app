@@ -71,7 +71,7 @@ class AllocationTests(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="sbx577-")
         self.addCleanup(shutil.rmtree, self.d, True)
-        p = patch.dict(os.environ, {"CLODIA_DATA": self.d})
+        p = patch.dict(os.environ, {"CLODIA_HOME": str(self.d)})
         p.start()
         self.addCleanup(p.stop)
 
@@ -95,7 +95,7 @@ class AllocationTests(unittest.TestCase):
 
     def test_the_map_is_root_only(self):
         mcp_sandbox._allocate("uid", "backend:a")
-        mode = os.stat(Path(self.d) / "mcp-sandbox" / "uids.json").st_mode & 0o777
+        mode = os.stat(Path(self.d) / "gateway" / "mcp-sandbox" / "uids.json").st_mode & 0o777
         self.assertEqual(0o600, mode)
 
 
@@ -188,7 +188,7 @@ class LegacyHardeningTests(unittest.TestCase):
             os.chmod(f, 0o644)
         ident = mcp_sandbox.Identity(backend="other", uid=61001, gid=62001,
                                      home=root / "h", plugins=("someone-else",))
-        with patch.object(datastores, "DATADIR", str(root)):
+        with patch.dict(os.environ, {"CLODIA_HOME": str(root)}):
             mcp_sandbox._harden_legacy(ident)
         self.assertEqual(0o640, os.stat(inside).st_mode & 0o777)
         self.assertEqual(0o644, os.stat(outside).st_mode & 0o777)
@@ -243,7 +243,7 @@ class SandboxedProcessTests(_Base):
         super().setUp()
         # /datadir is 0755 in the container: the sandbox uid traverses it.
         os.chmod(self.root, 0o755)
-        for k, v in {"CLODIA_DATA": str(self.root), "CLODIA_MCP_SANDBOX": "on"}.items():
+        for k, v in {"CLODIA_MCP_SANDBOX": "on"}.items():
             p = patch.dict(os.environ, {k: v})
             p.start()
             self.addCleanup(p.stop)
@@ -280,7 +280,7 @@ class SandboxedProcessTests(_Base):
         self.create("uncommon")
         self.imp("tomato", "assetti-contabili/contabilita:tomato")
         self.imp("uncommon", "assetti-contabili/contabilita:uncommon")
-        self.inst = self.root / "datastores/assetti-contabili/contabilita"
+        self.inst = self.root / "gateway/datastores/assetti-contabili/contabilita"
 
     def call(self, tool, args=None, scope="SEAL-2/tomato"):
         with patch.object(whitelist, "current_channel", lambda: scope), \
@@ -349,11 +349,7 @@ class RootSuiteViaSudo(unittest.TestCase):
         env = {k: os.environ[k] for k in ("PATH", "LANG", "AGENT_SERVER_URL",
                                           "CLODIA_TOOLS_MCP_URL") if k in os.environ}
         for k, sub in {"CLODIA_AUDIT_DIR": "audit/store", "CLODIA_AUDIT_KEY_DIR": "audit/key",
-                       "CLODIA_DATA": "data", "CLODIA_TOOLS_STATE_DIR": "state",
-                       "CLODIA_TOPICS_ROOT": "topics", "CLODIA_SPAWNS_ROOT": "spawns",
-                       "CLODIA_SECRETS_DIR": "secrets", "CLODIA_PKI_CERTS": "pki/certs",
-                       "CLODIA_PKI_REVOKED": "pki/revoked.json",
-                       "CLODIA_VAULT_DIR": "vault"}.items():
+                       }.items():
             env[k] = os.path.join(tmp, sub)
         env["HOME"] = tmp
         env["PYTHONDONTWRITEBYTECODE"] = "1"

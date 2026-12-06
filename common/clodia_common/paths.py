@@ -180,6 +180,26 @@ def legacy(rel: str = "") -> Path:
     return orch_state().joinpath(*parts)
 
 
+def make_private(d: Path) -> Path:
+    """Create `d` and every missing parent at 0700. `mkdir(parents=True,
+    mode=…)` applies the mode to the last directory only: a `gateway/`
+    created on the way would be 0755, and the self-check refuses that."""
+    missing = []
+    p = Path(d)
+    while not p.exists():
+        missing.append(p)
+        if p.parent == p:
+            break
+        p = p.parent
+    for m in reversed(missing):
+        try:
+            m.mkdir(mode=DIR_MODE)
+        except FileExistsError:
+            continue
+        os.chmod(m, DIR_MODE)
+    return Path(d)
+
+
 # -- layout and self-check ---------------------------------------------------
 _LAYOUT = (gateway_root, gateway_vault, topics_store, gateway_state, gateway_secrets, pki_public,
            plugins, packs, orch_state, seeds, spawns, transfers, logs, rag, run, cache)

@@ -29,11 +29,7 @@ class PairingTokenTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
         env = patch.dict(os.environ, {
-            "CLODIA_SECRETS_DIR": str(base / "secrets"),
-            "CLODIA_CA_CRT": str(base / "secrets" / "ca" / "ca.crt"),
-            "CLODIA_PKI_CERTS": str(base / "pki" / "certs"),
-            "CLODIA_PKI_REVOKED": str(base / "pki" / "revoked.json"),
-            "CLODIA_DATA": str(base / "data"),
+            "CLODIA_HOME": str(base),
             "CLODIA_AUDIT_DIR": str(base / "audit"),
             "CLODIA_AUDIT_KEY_DIR": str(base / "k"),
         })

@@ -23,7 +23,7 @@ from unittest.mock import patch
 class TaintClearRouteTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = TemporaryDirectory()
-        self._env = patch.dict(os.environ, {"CLODIA_TOOLS_STATE_DIR": self._tmp.name})
+        self._env = patch.dict(os.environ, {"CLODIA_HOME": str(self._tmp.name)})
         self._env.start()
 
     def tearDown(self) -> None:

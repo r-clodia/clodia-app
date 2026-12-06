@@ -43,7 +43,7 @@ class Base(unittest.TestCase):
             patch.object(w, "CONFIG", self.cfg),
             patch.object(w, "save_config", lambda: None),
             patch.object(w, "reload_config", lambda: None),
-            patch.dict("os.environ", {"CLODIA_DATA": str(stato)}),
+            patch.dict("os.environ", {"CLODIA_HOME": str(stato)}),
             # The room is bound to a chat of a pack connector; the SEAL cap a
             # retier must respect is measured in `test_638_639_pack_relay`
             # (`RetierTests`): here the walls and the bindings move.

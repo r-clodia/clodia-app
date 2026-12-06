@@ -13,8 +13,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from .transfer_crypto import decrypt_file, encrypt_file, public_b64, public_from_b64
+from clodia_common import paths as _paths
 
-SHARED_ROOT = Path(os.environ.get("CLODIA_SHARED_ROOT", "/shared"))
+SHARED_ROOT = _paths.transfers()                      # clodia-platform#750
 EXCHANGES = SHARED_ROOT / "exchanges"
 GATEWAY_PUBLIC = SHARED_ROOT / "gateway.pub"
 MAX_BYTES = int(os.environ.get("CLODIA_TRANSFER_MAX_BYTES", str(256 * 1024 * 1024)))
@@ -23,7 +24,7 @@ AGENT_SERVER_URL = os.environ.get("AGENT_SERVER_URL", "http://agent-server:7842"
 
 
 def _private_path() -> Path:
-    root = Path(os.environ.get("CLODIA_SECRETS_DIR", "/datadir/secrets"))
+    root = _paths.gateway_secrets()
     return root / "transfer" / "gateway.x25519"
 
 

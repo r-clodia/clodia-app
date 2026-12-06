@@ -231,12 +231,14 @@ def checkpoint_now() -> dict | None:
 
 
 def _isolated(root: Path) -> bool:
-    """True if the store is NOT under the datadir the agent-server mounts."""
+    """True if the store is in the gateway's own subtree (`gateway/`, 0700,
+    #750), not where the orchestrator writes."""
+    from clodia_common import paths as _paths
     try:
-        root.resolve().relative_to(state_paths.shared_dir().resolve())
-        return False
-    except ValueError:
+        root.resolve().relative_to(_paths.gateway_root().resolve())
         return True
+    except (ValueError, RuntimeError):
+        return False
 
 
 def status() -> dict:

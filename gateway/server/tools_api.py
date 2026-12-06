@@ -40,6 +40,7 @@ from . import proxy
 from . import vault
 from . import whitelist
 from .tools import credential_diag as email_tool
+from clodia_common import paths as _paths
 
 # Nomi backend: lowercase slug, niente collisione coi prefissi nativi.
 _NATIVE_PREFIXES = {"fs", "email", "agent", "topic", "runtime"}
@@ -95,7 +96,7 @@ def _is_human_admin(name: str) -> bool:
     if not name:
         return False
     from pathlib import Path
-    ay = Path(os.environ.get("CLODIA_DATA", "/datadir")) / "agents" / name / "agent.yaml"
+    ay = _paths.seeds() / name / "agent.yaml"
     if not ay.is_file():
         return False
     try:
@@ -533,7 +534,7 @@ def _pack_plugin_roots(pack: str) -> list:
     """
     from pathlib import Path
     import yaml
-    data = Path(os.environ.get("CLODIA_DATA", "/datadir"))
+    data = _paths.home()
     listed: dict[str, set[str]] = {}
     try:
         files = sorted((data / "packs").glob("*/pack.yaml"))

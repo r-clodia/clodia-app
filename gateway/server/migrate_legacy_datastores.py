@@ -64,7 +64,7 @@ def _now() -> str:
 
 
 def _legacy_file(pack: str, name: str) -> Path | None:
-    root = Path(datastores.DATADIR) / "plugins" / pack
+    root = datastores.data("plugins") / pack
     if not root.is_dir():
         return None
     hits = sorted(p for p in root.rglob(f"{name}.db") if p.is_file())
@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
             row["authz_rules"] = authz_refs(row["from"], row["to"], write=False)
     if args.apply:
         rows = apply(rows, include_declared=args.include_declared)
-    print(json.dumps({"apply": bool(args.apply), "datadir": datastores.DATADIR,
+    print(json.dumps({"apply": bool(args.apply), "datadir": str(datastores.data()),
                       "candidates": rows}, indent=1, ensure_ascii=False))
     return 0
 

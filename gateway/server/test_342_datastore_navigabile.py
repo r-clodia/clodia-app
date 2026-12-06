@@ -71,7 +71,7 @@ class DatastoreNavigabileTests(unittest.TestCase):
         }
         # L'audit dei verbi datastore scrive su disco: fuori dalla home del
         # runner, dentro la tmpdir del test.
-        vault = patch.dict(os.environ, {"CLODIA_VAULT_DIR": self.tmp.name})
+        vault = patch.dict(os.environ, {"CLODIA_HOME": str(self.tmp.name)})
         vault.start()
         self.addCleanup(vault.stop)
 

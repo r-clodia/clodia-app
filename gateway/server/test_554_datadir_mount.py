@@ -36,7 +36,7 @@ class _Base(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.datadir = self.root / "datadir"
         self.datadir.mkdir()
-        env = patch.dict(os.environ, {"CLODIA_DATA": str(self.datadir)})
+        env = patch.dict(os.environ, {"CLODIA_HOME": str(self.datadir)})   # the data root (#750)
         env.start()
         self.addCleanup(env.stop)
         self.dd = str(self.datadir.resolve())
@@ -88,7 +88,7 @@ class VerdictTests(_Base):
         spaced.mkdir()
         escaped = str(spaced.resolve()).replace(" ", "\\040")
         mi = self.mountinfo(_line(2, escaped, "virtiofs"))
-        with patch.dict(os.environ, {"CLODIA_DATA": str(spaced)}):
+        with patch.dict(os.environ, {"CLODIA_HOME": str(spaced)}):
             self.assertTrue(isolation.datadir_mount_problem(mountinfo=mi))
 
     def test_no_mountinfo_is_silence_not_a_crash(self):

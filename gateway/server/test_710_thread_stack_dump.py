@@ -199,9 +199,9 @@ class SignalDumpTests(unittest.TestCase):
         self.addCleanup(stackdump.uninstall_signal_dump)
 
     def test_sigusr1_writes_every_thread_to_the_state_dir(self) -> None:
-        with patch.dict(os.environ, {"CLODIA_TOOLS_STATE_DIR": self.tmp.name}):
+        with patch.dict(os.environ, {"CLODIA_HOME": str(self.tmp.name)}):
             path = stackdump.install_signal_dump()
-        self.assertEqual(Path(self.tmp.name) / "diagnostics" / "thread-stacks.txt", path)
+        self.assertEqual(Path(self.tmp.name) / "gateway" / "state" / "diagnostics" / "thread-stacks.txt", path)
         self.assertEqual(0o600, path.stat().st_mode & 0o777)
         with _ParkedThread():
             os.kill(os.getpid(), signal.SIGUSR1)

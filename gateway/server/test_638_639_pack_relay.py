@@ -9,6 +9,7 @@ real client: what is tested is what goes over the socket.
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 import contextlib
 import hmac
 import json
@@ -480,7 +481,7 @@ class _Room:
         stack = contextlib.ExitStack()
         test.addCleanup(stack.close)
         for p in (_installed(doc),
-                  patch.dict("os.environ", {"CLODIA_DATA": str(Path(self.tmp))}),
+                  patch.dict("os.environ", {"CLODIA_HOME": str(Path(self.tmp))}),
                   patch.object(egress, "scope_allow",
                                lambda d, s, u: self.liste.setdefault((d, s), []).append(u)),
                   patch.object(egress, "scope_revoke",
@@ -502,14 +503,14 @@ class BindingTests(unittest.TestCase):
         out = room.apply(action="connect", chat="+39333000111")
         self.assertEqual(out["bound"], "+39333000111")
         # Under `sms`, not another connector.
-        self.assertEqual(cb.load("sms", base=room.tmp),
+        self.assertEqual(cb.load("sms", base=Path(room.tmp) / "agents"),
                          {"+39333000111": {"instance": "messaggero",
                                            "tier": "SEAL-1", "topic": "acme"}})
-        self.assertEqual(cb.load("chat", base=room.tmp), {})
+        self.assertEqual(cb.load("chat", base=Path(room.tmp) / "agents"), {})
         self.assertEqual(room.liste[("ingress", "SEAL-1/acme")], ["sms:+39333000111"])
         out = room.apply(action="disconnect")
         self.assertIsNone(out["bound"])
-        self.assertEqual(cb.load("sms", base=room.tmp), {})
+        self.assertEqual(cb.load("sms", base=Path(room.tmp) / "agents"), {})
         self.assertEqual(room.liste[("ingress", "SEAL-1/acme")], [])
 
 
@@ -526,7 +527,7 @@ class SealCapTests(unittest.TestCase):
         with self.assertRaises(ca.ActionError) as cm:
             room.apply(action="connect", chat="+39333000111")
         self.assertIn("SEAL-1", str(cm.exception))
-        self.assertEqual(cb.load("sms", base=room.tmp), {})
+        self.assertEqual(cb.load("sms", base=Path(room.tmp) / "agents"), {})
         self.assertEqual(room.liste, {})          # nothing written
         out = room.apply(action="connect", chat="+39333000111",
                          accept_seal_downgrade=True)
@@ -771,7 +772,7 @@ class SupervisorTokenTests(unittest.TestCase):
                   ".write(os.environ.get('CLODIA_SERVICE_TOKEN',''));time.sleep(300)")
         svc = Service(name="listener", pack="demo-pack", namespace="demo",
                       command=(sys.executable, "-c", script))
-        with patch.dict(os.environ, {"CLODIA_DATA": tmp.name,
+        with patch.dict(os.environ, {"CLODIA_HOME": str(tmp.name),
                                      "CLODIA_SERVICE_ISOLATION": "off"}):
             sup = Supervisor(lambda: [svc], isolation_probe=lambda p: "")
             self.addCleanup(sup.stop_all)
@@ -875,7 +876,7 @@ class RetierTests(unittest.TestCase):
                   patch.object(whitelist, "CONFIG", {}),
                   patch.object(whitelist, "save_config", lambda: None),
                   patch.object(whitelist, "reload_config", lambda: None),
-                  patch.dict("os.environ", {"CLODIA_DATA": str(Path(self.state))}),
+                  patch.dict("os.environ", {"CLODIA_HOME": str(Path(self.state))}),
                   patch.object(taint, "_path", lambda: Path(self.state) / "taint.json"),
                   patch("server.instance_profile.topic_default_participants",
                         return_value=[])):
@@ -883,10 +884,11 @@ class RetierTests(unittest.TestCase):
         self.svc = TopicService(LocalFsStorage(root))
         self.svc.new("SEAL-1", "acme", {"title": "Acme", "owner": "davide"})
         # A second connector's chat (not installed: the default cap, SEAL-1).
+        Path(self.state, "agents").mkdir()     # the orchestrator's state dir (#750)
         cb.set_binding("chat", "-100", "messaggero", "SEAL-1", "acme",
-                       base=self.state)
+                       base=Path(self.state) / "agents")
         cb.set_binding("sms", "+39333000111", "messaggero", "SEAL-1", "acme",
-                       base=self.state)
+                       base=Path(self.state) / "agents")
 
     def test_every_connectors_binding_moves_within_the_cap(self):
         doc = _pack(BASE)
@@ -898,8 +900,8 @@ class RetierTests(unittest.TestCase):
                                       by="davide", reason="x",
                                       accept_seal_downgrade=True)
         self.assertEqual(set(esito["bindings"]), {"chat:-100", "sms:+39333000111"})
-        self.assertEqual(self.cb.get("chat", "-100", base=self.state)["tier"], "SEAL-2")
-        self.assertEqual(self.cb.get("sms", "+39333000111", base=self.state)["tier"],
+        self.assertEqual(self.cb.get("chat", "-100", base=Path(self.state) / "agents")["tier"], "SEAL-2")
+        self.assertEqual(self.cb.get("sms", "+39333000111", base=Path(self.state) / "agents")["tier"],
                          "SEAL-2")
 
     def test_above_a_pack_cap_it_is_refused_without_the_ack(self):
@@ -909,7 +911,7 @@ class RetierTests(unittest.TestCase):
                               reason="x")
         self.assertIn("'sms'", str(cm.exception))
         self.assertEqual(self.svc.open("SEAL-1", "acme")["meta"]["tier"], "SEAL-1")
-        self.assertEqual(self.cb.get("sms", "+39333000111", base=self.state)["tier"],
+        self.assertEqual(self.cb.get("sms", "+39333000111", base=Path(self.state) / "agents")["tier"],
                          "SEAL-1")
         self.retier.apply(self.svc, "SEAL-1", "acme", "SEAL-2", by="davide",
                           reason="x", accept_seal_downgrade=True)
@@ -924,8 +926,8 @@ class RetierTests(unittest.TestCase):
                 self.retier.apply(self.svc, "SEAL-1", "acme", "SEAL-2",
                                   by="davide", reason="x",
                                   accept_seal_downgrade=True)
-        self.assertEqual(self.cb.get("chat", "-100", base=self.state)["tier"], "SEAL-1")
-        self.assertEqual(self.cb.get("sms", "+39333000111", base=self.state)["tier"],
+        self.assertEqual(self.cb.get("chat", "-100", base=Path(self.state) / "agents")["tier"], "SEAL-1")
+        self.assertEqual(self.cb.get("sms", "+39333000111", base=Path(self.state) / "agents")["tier"],
                          "SEAL-1")
         self.assertNotIn("channel_seal_ack", self.svc.open("SEAL-1", "acme")["meta"])
 
@@ -1036,7 +1038,7 @@ class SupervisorExitClearsEnvTests(unittest.TestCase):
         svc = Service(name="once", pack="demo-pack", namespace="demo",
                       command=(sys.executable, "-c", "import sys; sys.exit(0)"),
                       restart="never")
-        with patch.dict(os.environ, {"CLODIA_DATA": tmp.name,
+        with patch.dict(os.environ, {"CLODIA_HOME": str(tmp.name),
                                      "CLODIA_SERVICE_ISOLATION": "off"}):
             sup = Supervisor(lambda: [svc], isolation_probe=lambda p: "")
             self.addCleanup(sup.stop_all)

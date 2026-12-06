@@ -20,8 +20,24 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from clodia_common import paths as _paths
 
-DATADIR = os.environ.get("CLODIA_DATA", "/datadir")
+def data(rel: str = "") -> Path:
+    """Where a path relative to the old datadir lives now (#750): `plugins/…`,
+    `datastores/…`, `deleted/…`, `migrations/…`. Instance records keep that
+    relative form, so they stay valid across the move of #758."""
+    return _paths.legacy(rel)
+
+
+def rel_of(p: Path) -> str:
+    """The inverse of `data`: the old-datadir-relative form of `p`."""
+    p = Path(p).resolve()
+    for base in (_paths.gateway_root(), _paths.home()):
+        try:
+            return str(p.relative_to(base.resolve()))
+        except ValueError:
+            continue
+    return str(p)
 LOG = logging.getLogger("clodia-tools.datastores")
 
 #: The pseudo-pack of the datastores an admin creates from the Databases page
@@ -33,7 +49,7 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 
 
 def platform_dir() -> Path:
-    return Path(DATADIR) / "datastores"
+    return data("datastores")
 
 
 def _platform_registry() -> Path:
@@ -90,7 +106,7 @@ def _manifests() -> list[tuple[str, Path, dict]]:
     import yaml
 
     out = []
-    for manifest in sorted(Path(DATADIR).glob("plugins/*/plugin.yaml")):
+    for manifest in sorted(_paths.plugins().glob("*/plugin.yaml")):
         try:
             meta = yaml.safe_load(manifest.read_text()) or {}
         except Exception:
@@ -345,7 +361,7 @@ def structure(sid: str) -> dict | None:
 
 def _instance_abs(iid: str, meta: dict) -> Path:
     if meta.get("path"):
-        return (Path(DATADIR) / str(meta["path"])).resolve()
+        return data(str(meta["path"])).resolve()
     pack, struct, name = split_instance(iid) or ("", "", "")
     return instance_file(pack, struct, name).resolve()
 
@@ -391,10 +407,7 @@ def instances(*, include_archived: bool = False) -> list[dict]:
         def pick(k, default):
             v = meta.get(k)
             return v if v is not None else (st or {}).get(k, default)
-        try:
-            rel = str(p.relative_to(Path(DATADIR).resolve()))
-        except ValueError:
-            rel = str(p)
+        rel = rel_of(p)
         out.append({
             "id": iid, "pack": pack, "structure": sid, "structure_name": struct_name,
             "name": name, "tier": str(meta.get("tier") or "SEAL-4"),
@@ -460,7 +473,7 @@ def declared_collections() -> dict[str, dict]:
     import yaml
 
     found: dict[str, dict] = {}
-    for manifest in sorted(Path(DATADIR).glob("plugins/*/plugin.yaml")):
+    for manifest in sorted(_paths.plugins().glob("*/plugin.yaml")):
         try:
             meta = yaml.safe_load(manifest.read_text()) or {}
         except Exception:

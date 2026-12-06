@@ -23,8 +23,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import state_paths, vault
+from clodia_common import paths as _paths
 
-DATADIR = os.environ.get("CLODIA_DATA", "/datadir")
+# The whole data root (#750); native restic arrives with #761.
+DATADIR = str(_paths.home())
 CRED = "backup_config"  # credenziale infra nel vault (no grant per-agente)
 # Stato dell'ultimo run di backup (esito + istante), persistito nel vault: serve
 # a mostrare l'ultimo backup ESEGUITO anche quando FALLISCE (un fail non lascia
@@ -88,7 +90,7 @@ def _spawn_excludes() -> list[str]:
     ripartire la numerazione su nomi già usati. Un test lo verifica, ed è così
     che il primo pattern che avevo scritto è stato scartato.
     """
-    base = os.path.join(DATADIR, "spawns")
+    base = str(_paths.spawns())
     # Fino a quattro cifre: `filepath.Match` di Go (che restic usa) ha le classi
     # di caratteri ma non i quantificatori, quindi le lunghezze si elencano.
     return [os.path.join(base, "*-" + "[0-9]" * n) for n in range(1, 5)]
@@ -105,7 +107,7 @@ def _declared_dbs() -> list[str]:
     # Relative to the datadir, from the resolved file: a pack's legacy file
     # lives under `plugins/<pack>/`, an instance of a structure (#684) and a
     # platform datastore (#671) under `datastores/`.
-    root = Path(_ds.DATADIR).resolve()
+    root = _paths.home().resolve()
     out = []
     for ds in _ds.declared():
         if not ds["backup"]:
@@ -367,14 +369,14 @@ def _snapshot_dbs(cfg: dict) -> None:
     Nome snapshot dal path relativo (slash→__) per evitare collisioni fra
     plugin che dichiarano db omonimi.
     """
-    dst = Path(DATADIR) / ".db-snapshots"
-    dst.mkdir(exist_ok=True)
+    dst = _paths.db_snapshots()
+    dst.mkdir(parents=True, exist_ok=True)
     seen: set[str] = set()
     for db in [*_DBS, *_declared_dbs()]:
         if db in seen:
             continue
         seen.add(db)
-        src = Path(DATADIR) / db
+        src = _paths.legacy(db)
         if src.exists():
             out = dst / db.replace("/", "__")
             subprocess.run(["sqlite3", str(src), f".backup '{out}'"],
@@ -505,7 +507,7 @@ def _restore_test() -> dict:
         raise RuntimeError("backup non configurato")
     with tempfile.TemporaryDirectory(prefix="restic-test-") as tmp:
         r = _run(["restore", "latest", "--target", tmp,
-                  "--include", f"{DATADIR}/clodia-vault/topics-store"], cfg, timeout=1800)
+                  "--include", str(_paths.topics_store())], cfg, timeout=1800)
         if r.returncode != 0:
             raise RuntimeError(f"restore-test fallito: {r.stderr[:300]}")
         restored = list(Path(tmp).rglob("meta.json"))

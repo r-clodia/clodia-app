@@ -30,8 +30,7 @@ class NormalisedBackendNameTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         env = patch.dict(os.environ, {
-            "CLODIA_DATA": str(Path(tmp.name) / "datadir"),
-            "CLODIA_VAULT_DIR": str(Path(tmp.name) / "vault"),
+            "CLODIA_HOME": str(Path(tmp.name)),
             "CLODIA_AUDIT_DIR": str(Path(tmp.name) / "audit"),
             "CLODIA_AUDIT_KEY_DIR": str(Path(tmp.name) / "k"),
         })

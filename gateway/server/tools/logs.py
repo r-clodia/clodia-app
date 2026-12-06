@@ -27,6 +27,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from ..whitelist import current_clearance, tool_allowed
+from clodia_common import paths as _paths
 
 #: Le sorgenti leggibili, e il file di ciascuna nella cartella `logs/`.
 SOURCES = {"agent-server": "agent-server.log", "gateway": "clodia-tools.log"}
@@ -180,7 +181,7 @@ def _log_file(source: str = "agent-server") -> Path:
         raise ValueError(
             f"sorgente di log sconosciuta: '{source}'. "
             f"Disponibili: {', '.join(sorted(SOURCES))}")
-    return Path(os.environ.get("CLODIA_DATA", "/datadir")) / "logs" / nome
+    return _paths.logs() / nome
 
 
 #: Il solo logger che finisce sul file letto da `logs.tail(source="gateway")`:

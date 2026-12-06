@@ -35,7 +35,7 @@ class _Env(unittest.TestCase):
         self.root = base / "audit"
         env = patch.dict(os.environ, {"CLODIA_AUDIT_DIR": str(self.root),
                                       "CLODIA_AUDIT_KEY_DIR": str(base / "k"),
-                                      "CLODIA_DATA": str(base / "data"),
+                                      "CLODIA_HOME": str(base / "data"),
                                       "CLODIA_ORCHESTRATOR_SECRET": "s"})
         env.start()
         self.addCleanup(env.stop)

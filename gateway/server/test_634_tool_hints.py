@@ -216,7 +216,7 @@ class RoomDecisionTests(_Env):
                            "namespaces": ["clickup"], "enumerable": True,
                            "verbs": sorted(f"clickup.{t.name}" for t in CLICKUP),
                            "write": [], "schemes": []}}
-        for p in (patch.dict(os.environ, {"CLODIA_TOOLS_STATE_DIR": self.dir}),
+        for p in (patch.dict(os.environ, {"CLODIA_HOME": str(self.dir)}),
                   patch.object(whitelist, "CONFIG", {"authz_mode": "enforce"}),
                   patch.object(whitelist, "save_config", lambda: None),
                   patch.object(whitelist, "reload_config", lambda: None),

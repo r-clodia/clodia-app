@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from . import vault
+from clodia_common import paths as _paths
 
 _PREFIX = "profile_"
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
@@ -110,7 +111,7 @@ _SAFE_FILE = re.compile(r"^[\w.\- ]{1,120}$")
 
 
 def _vault_dir() -> Path:
-    return Path(os.environ.get("CLODIA_VAULT_DIR") or (Path.home() / ".clodia")).expanduser()
+    return _paths.gateway_vault()
 
 
 def _files_dir(agent: str) -> Path:

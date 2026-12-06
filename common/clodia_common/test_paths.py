@@ -81,6 +81,12 @@ class PathsTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "symlink"):
             paths.selfcheck("test")
 
+    def test_make_private_creates_every_level_0700(self):
+        d = paths.make_private(paths.gateway_state())
+        for p in (self.root, self.root / "gateway", d):
+            self.assertEqual(os.stat(p).st_mode & 0o777, 0o700, p)
+        paths.selfcheck("test")                                  # a layout made this way passes
+
     def test_boot_creates_the_layout_or_exits_78(self):
         self.assertEqual(paths.boot("test"), self.root)
         self.assertTrue(paths.gateway_state().is_dir())

@@ -30,7 +30,8 @@ class _State(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="authz-")
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
-        p = patch.dict(os.environ, {"CLODIA_TOOLS_STATE_DIR": self.dir})
+        os.makedirs(os.path.join(self.dir, "gateway", "state"))   # the layout (#750)
+        p = patch.dict(os.environ, {"CLODIA_HOME": str(self.dir)})
         p.start(); self.addCleanup(p.stop)
         c = patch.object(whitelist, "CONFIG", {})
         c.start(); self.addCleanup(c.stop)

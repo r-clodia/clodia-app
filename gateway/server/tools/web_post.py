@@ -15,6 +15,7 @@ import socket
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
+from clodia_common import paths as _paths
 
 
 MAX_REQUEST_BYTES = 64 * 1024
@@ -27,7 +28,7 @@ _FORBIDDEN_HEADERS = {
 
 
 def _audit_path() -> Path:
-    root = Path(os.environ.get("CLODIA_VAULT_DIR") or (Path.home() / ".clodia"))
+    root = _paths.gateway_vault()
     return root / "web-post-audit.log"
 
 

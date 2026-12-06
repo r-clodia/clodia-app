@@ -52,7 +52,7 @@ class WebPostTests(unittest.TestCase):
 
             with patch.object(web_post.httpx, "Client", Client), \
                     patch.object(web_post, "_resolved_ips", return_value=["192.168.1.139"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 result = web_post.post({
                     "url": "http://192.168.1.139:8799/hook",
                     "json": {"ok": True},
@@ -60,7 +60,7 @@ class WebPostTests(unittest.TestCase):
 
             self.assertEqual(result["status"], 302)
             self.assertFalse(seen["kwargs"]["follow_redirects"])
-            audit = json.loads((Path(tmp) / "web-post-audit.log").read_text().strip())
+            audit = json.loads((Path(tmp) / "gateway" / "vault" / "web-post-audit.log").read_text().strip())
             self.assertEqual(audit["agent"], "sysadmin")
             self.assertEqual(audit["action"], "web.post")
 

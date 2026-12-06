@@ -45,6 +45,7 @@ import os as _os
 from .topics.service import TopicService, TopicError
 from .topics.local_fs import LocalFsStorage
 from .topics.storage import VersionConflict
+from clodia_common import paths as _paths
 
 app = Server("clodia-tools")
 
@@ -53,9 +54,9 @@ app = Server("clodia-tools")
 # P1 (arriva in P3). Reference monitor: gli agenti toccano i topic solo da qui.
 # Default in un'area montata SOLO dal gateway (la dir del vault: l'agent-server
 # NON la monta) → gli agenti non possono raggiungere i file dei topic by-passando
-# i verbi. Reference monitor: l'unica via ai topic è il gateway. Override via
-# CLODIA_TOPICS_ROOT.
-_TOPICS_ROOT = _os.environ.get("CLODIA_TOPICS_ROOT", "/datadir/clodia-vault/topics-store")
+# i verbi. Reference monitor: l'unica via ai topic è il gateway. Since #750:
+# gateway/topics-store under CLODIA_HOME.
+_TOPICS_ROOT = str(_paths.topics_store())
 _topic_svc: TopicService | None = None
 
 
@@ -5747,7 +5748,7 @@ def _decode_b64_strict(content: str, filename: str) -> bytes:
         ) from e
 
 
-_SPAWNS_ROOT = _os.environ.get("CLODIA_SPAWNS_ROOT", "/datadir/spawns")
+_SPAWNS_ROOT = str(_paths.spawns())                   # clodia-platform#750
 
 
 def _agent_attachments(paths) -> list[str]:

@@ -123,7 +123,7 @@ class _Session:
         self._tmp = tempfile.TemporaryDirectory()
         env = {k: v for k, v in os.environ.items()
                if k not in ("CLODIA_ORCHESTRATOR_SECRET", "CLODIA_EGRESS_PROXY_SECRET")}
-        env.update({"CLODIA_DATA": self._tmp.name,
+        env.update({"CLODIA_HOME": self._tmp.name,
                     "CLODIA_AUDIT_DIR": os.path.join(self._tmp.name, "audit")})
         self._p.append(patch.dict(os.environ, env, clear=True))
         for p in self._p:

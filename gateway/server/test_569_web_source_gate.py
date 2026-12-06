@@ -35,7 +35,7 @@ class _Base(unittest.TestCase):
         base = Path(tmp.name)
         p = patch.dict(os.environ, {"CLODIA_AUDIT_DIR": str(base / "audit"),
                                     "CLODIA_AUDIT_KEY_DIR": str(base / "k"),
-                                    "CLODIA_DATA": str(base / "data")})
+                                    "CLODIA_HOME": str(base / "data")})
         p.start()
         self.addCleanup(p.stop)
         self.fetch = MagicMock(return_value={"ok": True, "status": 200, "text": "x"})

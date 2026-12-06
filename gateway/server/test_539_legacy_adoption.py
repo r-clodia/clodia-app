@@ -29,8 +29,7 @@ class LegacyAdoptionTests(unittest.TestCase):
         self.data = Path(tmp.name).resolve() / "datadir"
         self.vault_dir = Path(tmp.name) / "vault"
         env = patch.dict(os.environ, {
-            "CLODIA_DATA": str(self.data),
-            "CLODIA_VAULT_DIR": str(self.vault_dir),
+            "CLODIA_HOME": str(self.data),
             "CLODIA_AUDIT_DIR": str(Path(tmp.name) / "audit"),
             "CLODIA_AUDIT_KEY_DIR": str(Path(tmp.name) / "k"),
         })

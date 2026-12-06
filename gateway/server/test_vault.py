@@ -19,7 +19,7 @@ from pathlib import Path
 
 def main() -> int:
     d = tempfile.mkdtemp(prefix="vaulttest_")
-    os.environ["CLODIA_VAULT_DIR"] = d
+    os.environ["CLODIA_HOME"] = d                # the vault is gateway/vault (#750)
     from . import vault
     importlib.reload(vault)
     try:

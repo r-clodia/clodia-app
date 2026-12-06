@@ -37,6 +37,7 @@ import os
 import tempfile
 import threading
 from pathlib import Path
+from clodia_common import paths as _paths
 
 try:  # POSIX: serialises writers across processes (gateway workers, CLI)
     import fcntl
@@ -51,7 +52,7 @@ FILENAME = "channel-bindings.json"
 def _data_dir(base=None) -> Path:
     if base is not None:
         return Path(base)
-    return Path(os.environ.get("CLODIA_DATA", "/datadir"))
+    return _paths.orch_state()        # written by the orchestrator (#750)
 
 
 def _path(base=None) -> Path:

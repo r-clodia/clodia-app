@@ -31,7 +31,7 @@ def _b64e(b: bytes) -> str:
 class _Datadir:
     def __enter__(self):
         self._d = tempfile.TemporaryDirectory()
-        self._p = patch.dict(os.environ, {"CLODIA_DATA": self._d.name})
+        self._p = patch.dict(os.environ, {"CLODIA_HOME": str(self._d.name)})
         self._p.start()
         return Path(self._d.name)
 

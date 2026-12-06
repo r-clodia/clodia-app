@@ -41,12 +41,12 @@ class MintForwardsEveryClaimTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        kd = Path(tmp.name) / "agents" / "clodia"
+        kd = Path(tmp.name) / "gateway" / "secrets" / "agents" / "clodia"   # #750 layout
         kd.mkdir(parents=True)
         (kd / "identity.key").write_bytes(Ed25519PrivateKey.generate().private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption()))
-        env = patch.dict(os.environ, {"CLODIA_SECRETS_DIR": tmp.name,
+        env = patch.dict(os.environ, {"CLODIA_HOME": str(tmp.name),
                                       "CLODIA_ORCHESTRATOR_SECRET": "s"})
         env.start()
         self.addCleanup(env.stop)
@@ -77,7 +77,6 @@ class _AuditEnv(unittest.TestCase):
         self.root = base / "audit"
         env = patch.dict(os.environ, {"CLODIA_AUDIT_DIR": str(self.root),
                                       "CLODIA_AUDIT_KEY_DIR": str(base / "k"),
-                                      "CLODIA_DATA": str(base / "data"),
                                       "CLODIA_ORCHESTRATOR_SECRET": "s"})
         env.start()
         self.addCleanup(env.stop)

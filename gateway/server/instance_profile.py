@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import yaml
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.instance_profile")
 
@@ -64,7 +65,7 @@ _CACHE: Optional[dict] = None
 
 def _profile_path() -> Path:
     # Lazy: risolta a ogni load, così i test possono cambiare CLODIA_DATA.
-    return Path(os.environ.get("CLODIA_DATA", "/datadir")) / PROFILE_FILENAME
+    return _paths.legacy(PROFILE_FILENAME)
 
 
 def _full() -> dict:

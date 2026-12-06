@@ -126,9 +126,7 @@ class GoogleComponentInstance:
         (data / "packs" / PACK / "pack.yaml").write_text(
             yaml.safe_dump(real_manifest()), encoding="utf-8")
         env = patch.dict(os.environ, {
-            "CLODIA_TOOLS_STATE_DIR": str(tmp / "state"),
-            "CLODIA_DATA": str(data),
-            "CLODIA_VAULT_DIR": str(tmp / "vault"),
+            "CLODIA_HOME": str(tmp),
             "CLODIA_AUDIT_DIR": str(tmp / "audit"),
             "CLODIA_AUDIT_KEY_DIR": str(tmp / "auditkey"),
         })

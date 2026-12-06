@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import sqlite3
 from urllib.parse import quote
+from clodia_common import paths as _paths
 
 #: Quanto entra nel CONTESTO per default — stessa ragione di `web_fetch.py`:
 #: un risultato di tool resta nella conversazione e viene riletto a ogni
@@ -35,7 +36,7 @@ _WRITE_RE = re.compile(r"^\s*(insert|update|delete)\b", re.I)
 
 
 def _audit_path() -> Path:
-    root = Path(os.environ.get("CLODIA_VAULT_DIR") or (Path.home() / ".clodia"))
+    root = _paths.gateway_vault()
     return root / "datastore-audit.log"
 
 

@@ -47,6 +47,7 @@ from mcp.types import Tool
 
 from . import trust
 from .grammar import GatewayComponent
+from clodia_common import paths as _paths
 
 ROUTE_AUTH = ("owner", "admin")
 ROUTE_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
@@ -399,11 +400,9 @@ def _legacy_mail_config() -> dict[str, str | None]:
     that a component can name and refuse those accounts). Names and addresses
     only. `{}` when absent or unreadable."""
     from pathlib import Path
-    secrets_dir = os.environ.get("CLODIA_SECRETS_DIR")
-    if not secrets_dir:
-        workspace = os.environ.get("CLODIA_WORKSPACE_ROOT")
-        secrets_dir = (f"{workspace}/secrets" if workspace
-                       else str(Path(__file__).resolve().parents[4] / "secrets"))
+    # The gateway's own secrets (#750); CLODIA_SECRETS_DIR is the per-call
+    # directory of a mail CLIENT run, never the gateway's.
+    secrets_dir = str(_paths.gateway_secrets())
     try:
         data = json.loads((Path(secrets_dir) / "email_config.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

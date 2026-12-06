@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -27,7 +29,7 @@ class DeclaredTests(unittest.TestCase):
                  "backup": True, "clearance": "SEAL-1", "seeds": ["messaggero", "clodia"]},
                 # an older manifest still listing seeds: ignored (#669)
             ])
-            with patch.object(datastores, "DATADIR", str(root)):
+            with patch.dict(os.environ, {"CLODIA_HOME": str(root)}):
                 found = datastores.declared()
             self.assertEqual(len(found), 1)
             entry = found[0]
@@ -42,7 +44,7 @@ class DeclaredTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_manifest(root, "tomato", [{"path": "data/leads.db"}])
-            with patch.object(datastores, "DATADIR", str(root)):
+            with patch.dict(os.environ, {"CLODIA_HOME": str(root)}):
                 found = datastores.declared()
             self.assertEqual(found[0]["clearance"], "SEAL-4")
 
@@ -50,7 +52,7 @@ class DeclaredTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_manifest(root, "tomato", [{"path": "data/leads.db"}])
-            with patch.object(datastores, "DATADIR", str(root)):
+            with patch.dict(os.environ, {"CLODIA_HOME": str(root)}):
                 found = datastores.declared()
             self.assertEqual(found[0]["name"], "leads")
 
@@ -59,7 +61,7 @@ class DeclaredTests(unittest.TestCase):
             root = Path(tmp)
             _write_manifest(root, "base-pack", [{"path": "data/contacts.db"}])
             _write_manifest(root, "tomato", [{"path": "data/leads.db"}])
-            with patch.object(datastores, "DATADIR", str(root)):
+            with patch.dict(os.environ, {"CLODIA_HOME": str(root)}):
                 self.assertIsNotNone(datastores.find("base-pack", "contacts"))
                 self.assertIsNone(datastores.find("tomato", "contacts"))
 
@@ -92,7 +94,7 @@ class DeclaredCollectionsTests(unittest.TestCase):
                                     {"name": "nessuno"},
                                     {"name": "strano", "tier": "SEAL-9"},
                                     {"name": " "}, "x"]}), encoding="utf-8")
-            with patch.object(datastores, "DATADIR", str(root)):
+            with patch.dict(os.environ, {"CLODIA_HOME": str(root)}):
                 found = datastores.declared_collections()
         self.assertEqual(found, {"kb": {"pack": "legal-pack", "tier": "SEAL-2"},
                                  "nessuno": {"pack": "legal-pack", "tier": None},

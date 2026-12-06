@@ -44,12 +44,11 @@ class _Base(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "vault").mkdir()
+        # The layout of #750: the vault in gateway/vault under CLODIA_HOME.
+        (self.root / "gateway" / "vault").mkdir(parents=True)
         self.addCleanup(self.tmp.cleanup)
         env = patch.dict(os.environ, {
-            "CLODIA_VAULT_DIR": str(self.root / "vault"),
-            "CLODIA_DATA": str(self.root),
-            "CLODIA_TOOLS_STATE_DIR": "",
+            "CLODIA_HOME": str(self.root),
             "CLODIA_AGENT_SANDBOX_UID": "60123",
             "CLODIA_ISOLATION_SELFCHECK": "",
         })
@@ -87,7 +86,7 @@ class VerdettoTests(_Base):
         runner = _Guarda(returncode=3)
         isolation.selfcheck(runner=runner)
         percorso = Path(runner.calls[0]["argv"][-1])
-        self.assertTrue(percorso.is_relative_to((self.root / "vault").resolve()))
+        self.assertTrue(percorso.is_relative_to((self.root / "gateway" / "vault").resolve()))
         self.assertEqual(visto["mode"], 0o600)
         # The sentinel is removed after the probe (review of #371): it must
         # not stay in the vault or end up in backups.
@@ -99,12 +98,12 @@ class VerdettoTests(_Base):
         lasciar cadere, gira con l'utente del gateway — che il file 0600 lo
         legge. È la stessa forma del guasto di terra, e dimostra che il probe
         non è una funzione che risponde sempre «negato»."""
-        problema = isolation.denied(self.root / "vault", None)
+        problema = isolation.denied(self.root / "gateway" / "vault", None)
         self.assertIn("could read", problema)
 
     @unittest.skipUnless(os.geteuid() == 0, "serve root per scendere di uid")
     def test_il_probe_vero_riceve_un_permesso_negato_su_un_filesystem_vero(self):
-        problema = isolation.denied(self.root / "vault", (65534, 65534))
+        problema = isolation.denied(self.root / "gateway" / "vault", (65534, 65534))
         self.assertEqual(problema, "")
 
     def test_senza_root_non_c_e_niente_da_dimostrare(self):
@@ -115,7 +114,7 @@ class VerdettoTests(_Base):
     def test_una_directory_sorvegliata_che_non_esiste_non_si_prova(self):
         """La vault c'è, lo stato e i segreti legacy no: un probe su una
         directory inesistente la CREEREBBE, e misurerebbe il volume sbagliato."""
-        self.assertEqual(isolation.guarded_dirs(), [self.root / "vault"])
+        self.assertEqual(isolation.guarded_dirs(), [self.root / "gateway" / "vault"])
 
 
 class SoggettoTests(_Base):

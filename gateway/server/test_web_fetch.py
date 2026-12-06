@@ -92,7 +92,7 @@ class WebFetchTests(unittest.TestCase):
 
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 result = web_fetch.fetch({"url": "https://fidata.example/feed"},
                                          agent="clodia")
 
@@ -111,12 +111,12 @@ class WebFetchTests(unittest.TestCase):
 
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 with self.assertRaises(ValueError):
                     web_fetch.fetch({"url": "https://fidata.example/a.zip"}, agent="clodia")
 
             righe = [json.loads(x) for x in
-                     (Path(tmp) / "web-fetch-audit.log").read_text().splitlines()]
+                     (Path(tmp) / "gateway" / "vault" / "web-fetch-audit.log").read_text().splitlines()]
             self.assertEqual(righe[-1]["result"], "REFUSED")
             self.assertEqual(righe[-1]["action"], "web.fetch")
 
@@ -139,7 +139,7 @@ class WebFetchTests(unittest.TestCase):
 
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 result = web_fetch.fetch({"url": "https://fidata.example/big"},
                                          agent="clodia")
 
@@ -148,7 +148,7 @@ class WebFetchTests(unittest.TestCase):
             # chiedendolo con `max_bytes` (vedi ContextCostTests)
             self.assertEqual(result["response_bytes"], web_fetch.DEFAULT_RESPONSE_BYTES)
             righe = [json.loads(x) for x in
-                     (Path(tmp) / "web-fetch-audit.log").read_text().splitlines()]
+                     (Path(tmp) / "gateway" / "vault" / "web-fetch-audit.log").read_text().splitlines()]
             self.assertEqual(righe[-1]["result"], "OK")
             self.assertEqual(righe[-1]["agent"], "clodia")
 
@@ -165,7 +165,7 @@ class WebFetchTests(unittest.TestCase):
 
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 result = web_fetch.fetch({"url": "https://fidata.example/"}, agent="clodia")
 
             self.assertNotIn("set-cookie", {k.lower() for k in result["headers"]})
@@ -205,7 +205,7 @@ class WebDownloadTests(unittest.TestCase):
             dest = str(Path(tmp) / "out.pdf")
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 result = web_fetch.download({"url": "https://fidata.example/a.pdf"},
                                             agent="clodia", dest=dest)
 
@@ -225,14 +225,14 @@ class WebDownloadTests(unittest.TestCase):
             dest = str(Path(tmp) / "out.zip")
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 with self.assertRaises(ValueError):
                     web_fetch.download({"url": "https://fidata.example/a.zip"},
                                        agent="clodia", dest=dest)
 
             self.assertFalse(Path(dest).exists())
             righe = [json.loads(x) for x in
-                     (Path(tmp) / "web-fetch-audit.log").read_text().splitlines()]
+                     (Path(tmp) / "gateway" / "vault" / "web-fetch-audit.log").read_text().splitlines()]
             self.assertEqual(righe[-1]["result"], "REFUSED")
             self.assertEqual(righe[-1]["action"], "web.download")
 
@@ -249,7 +249,7 @@ class WebDownloadTests(unittest.TestCase):
             dest = str(Path(tmp) / "out.bin")
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 with self.assertRaises(ValueError):
                     web_fetch.download({"url": "https://fidata.example/x"},
                                        agent="clodia", dest=dest)
@@ -266,7 +266,7 @@ class WebDownloadTests(unittest.TestCase):
             dest = str(Path(tmp) / "out.pdf")
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 with self.assertRaises(ValueError):
                     web_fetch.download({"url": "https://fidata.example/big.pdf"},
                                        agent="clodia", dest=dest)
@@ -293,7 +293,7 @@ class WebDownloadTests(unittest.TestCase):
             dest = str(Path(tmp) / "out.pdf")
             with patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                     patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                    patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                    patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
                 with self.assertRaises(ValueError):
                     web_fetch.download({"url": "https://fidata.example/a.pdf"},
                                        agent="clodia", dest=dest)
@@ -323,7 +323,7 @@ class ContextCostTests(unittest.TestCase):
         with TemporaryDirectory() as tmp, \
                 patch.object(web_fetch.httpx, "Client", _client(handler, seen)), \
                 patch.object(web_fetch, "_public_ips", return_value=["93.184.216.34"]), \
-                patch.dict(os.environ, {"CLODIA_VAULT_DIR": tmp}):
+                patch.dict(os.environ, {"CLODIA_HOME": str(tmp)}):
             return web_fetch.fetch({"url": "https://fidata.example/x", **extra},
                                    agent="clodia")
 

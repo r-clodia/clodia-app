@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -89,7 +90,7 @@ class _Base(unittest.TestCase):
         self.svc = TopicService(LocalFsStorage(tempfile.mkdtemp(prefix="topics-")))
         from .tools import eu_corpus
         for p in [
-            patch.object(datastores, "DATADIR", str(self.root)),
+            patch.dict(os.environ, {"CLODIA_HOME": str(self.root)}),
             patch.object(cat, "_path", lambda: state / "data-catalog.json"),
             patch.object(cat, "_tomb_path", lambda: state / "data-tombstones.json"),
             patch.object(td, "_svc", lambda: self.svc),
@@ -302,7 +303,7 @@ class ContainerTests(_Base):
     def test_delete_datastore_exports_then_removes_everything(self):
         path = Path(self.entry()["abs_path"])
         out = databases.delete("datastore", "tomato-pack/clienti", by="davide", clearance="SEAL-4")
-        export = Path(datastores.DATADIR) / out["export_dir"]
+        export = datastores.data(out["export_dir"])
         self.assertTrue(out["export_dir"].startswith("deleted/datastore-tomato-pack__clienti-"))
         conn = sqlite3.connect(export / "clienti.db")
         self.assertEqual(conn.execute("SELECT count(*) FROM persone").fetchone()[0], 2)
@@ -317,7 +318,7 @@ class ContainerTests(_Base):
 
     def test_delete_collection_exports_jsonl_then_drops(self):
         out = databases.delete("rag", "manuali", by="davide", clearance="SEAL-4")
-        export = Path(datastores.DATADIR) / out["export_dir"]
+        export = datastores.data(out["export_dir"])
         docs = [json.loads(x) for x in (export / "documents.jsonl").read_text().splitlines()]
         chunks = (export / "chunks.jsonl").read_text().splitlines()
         self.assertEqual([d["type"] for d in docs], ["collection", "document"])
@@ -335,7 +336,7 @@ class ContainerTests(_Base):
         self.assertEqual(self.rag.dropped, [])
         self.assertIsNotNone(cat.get("rag", "manuali"))
         self.assertIsNone(cat.tombstoned("rag", "manuali"))
-        self.assertFalse(any((Path(datastores.DATADIR) / "deleted").iterdir()))
+        self.assertFalse(any((datastores.data("deleted")).iterdir()))
 
     def test_topic_indexes_cannot_be_deleted_from_here(self):
         with self.assertRaises(PermissionError):
@@ -345,7 +346,7 @@ class ContainerTests(_Base):
         databases.delete("datastore", "tomato-pack/clienti", by="davide", clearance="SEAL-4")
         databases.delete("rag", "manuali", by="davide", clearance="SEAL-4")
         # The pack update brings the file back and the service the collection:
-        conn = sqlite3.connect(Path(datastores.DATADIR) / "plugins/tomato-pack/clienti.db")
+        conn = sqlite3.connect(datastores.data("plugins/tomato-pack/clienti.db"))
         conn.close()
         self.rag.cols["manuali"] = "SEAL-2"
         cat._LAST_SYNC[0] = 0.0
@@ -441,7 +442,7 @@ class ReviewFixTests(_Base):
     def test_2_job_scopes_are_recorded_and_returned(self):
         out = databases.delete("rag", "manuali", by="davide", clearance="SEAL-4",
                                job_scopes=["job:7"])
-        meta = json.loads((Path(datastores.DATADIR) / out["export_dir"] / "meta.json").read_text())
+        meta = json.loads((datastores.data(out["export_dir"]) / "meta.json").read_text())
         self.assertEqual(meta["imported_by_scopes"], ["SEAL-2/commerciale", "job:7"])
         self.assertEqual(out["job_scopes"], ["job:7"])
 

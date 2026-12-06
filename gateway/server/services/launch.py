@@ -26,6 +26,7 @@ from .. import vault
 from ..connectors.manifest import (
     Service, entry_owner, vault_entry_problem, workdir_problem)
 from ..tools import pack_runtime
+from clodia_common import paths as _paths
 
 LOG = logging.getLogger("clodia-tools.services")
 
@@ -129,7 +130,7 @@ class CredentialUnavailable(ServiceRefused):
 def data_dir() -> Path:
     """Letta a ogni chiamata, non all'import: i test (e un riavvio con un
     volume diverso) devono poterla cambiare senza ricaricare il modulo."""
-    return Path(os.environ.get("CLODIA_DATA") or "/datadir")
+    return _paths.home()
 
 
 def state_dir(service: Service) -> Path:

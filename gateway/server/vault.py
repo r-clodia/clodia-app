@@ -47,12 +47,13 @@ from pathlib import Path
 from typing import Optional
 
 import yaml
+from clodia_common import paths as _paths
 
 VALID_ACTIONS = {"fetch"}
 
 
 def vault_dir() -> Path:
-    return Path(os.environ.get("CLODIA_VAULT_DIR") or (Path.home() / ".clodia")).expanduser()
+    return _paths.gateway_vault()                    # clodia-platform#750
 
 
 def _store_dir() -> Path:

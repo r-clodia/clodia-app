@@ -320,7 +320,7 @@ def check_current(entry: dict) -> None:
 # ── Schema migrations on pack update (#687) ──────────────────────────────────
 
 def _migrations_dir() -> Path:
-    return Path(datastores.DATADIR) / "migrations"
+    return datastores.data("migrations")
 
 
 def _backup(src: Path, iid: str, version: int) -> Path:

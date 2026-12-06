@@ -59,7 +59,7 @@ class _Profile:
         self.addCleanup(self._reload)
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir, True)
-        for p in (patch.dict(os.environ, {"CLODIA_DATA": str(self.dir)}),
+        for p in (patch.dict(os.environ, {"CLODIA_HOME": str(self.dir)}),
                   patch.object(resolved, "_DATA", self.dir)):
             p.start()
             self.addCleanup(p.stop)
@@ -161,11 +161,12 @@ class PerimeterMailTests(unittest.TestCase):
     def test_legacy_accounts_names_and_addresses_only(self) -> None:
         import os
         with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "email_config.json"
+            f = Path(d) / "gateway" / "secrets" / "email_config.json"       # #750 layout
+            f.parent.mkdir(parents=True)
             f.write_text(json.dumps({"accounts": {
                 "demo": {"email": "A@B.IT", "password": "SEGRETO"},  # gitleaks:allow
                 "vuoto": {"password": "x"}}}), encoding="utf-8")
-            with patch.dict(os.environ, {"CLODIA_SECRETS_DIR": d}):
+            with patch.dict(os.environ, {"CLODIA_HOME": str(d)}):
                 out = _host(COMMS).perimeter.legacy_mail_accounts()
         self.assertEqual(out, {"demo": "a@b.it", "vuoto": None})
         self.assertNotIn("SEGRETO", json.dumps(out))
@@ -176,9 +177,10 @@ class PerimeterMailTests(unittest.TestCase):
         read as account `demo` (as the removed native reader did, #523)."""
         import os
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "email_config.json").write_text(json.dumps(
+            (Path(d) / "gateway" / "secrets").mkdir(parents=True)
+            (Path(d) / "gateway" / "secrets" / "email_config.json").write_text(json.dumps(
                 {"email": "Solo@B.it", "password": "x"}), encoding="utf-8")
-            with patch.dict(os.environ, {"CLODIA_SECRETS_DIR": d}):
+            with patch.dict(os.environ, {"CLODIA_HOME": str(d)}):
                 out = _host(COMMS).perimeter.legacy_mail_accounts()
         self.assertEqual(out, {"demo": "solo@b.it"})
 

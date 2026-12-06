@@ -13,13 +13,14 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+from clodia_common import paths as _paths
 
 _BASE = os.environ.get("EU_RAG_SEARCH_URL", "http://rag-search:7900").rstrip("/")
 _TIMEOUT = float(os.environ.get("EU_RAG_SEARCH_TIMEOUT", "15"))
 DEFAULT_COLLECTION = "eu-normativa"
 # L'ingest può essere lento (estrazione+embedding di un PDF grande).
 _INGEST_TIMEOUT = float(os.environ.get("EU_RAG_INGEST_TIMEOUT", "300"))
-_TOKEN_FILE = os.environ.get("EU_RAG_INGEST_TOKEN_FILE", "/datadir/eu-rag-ingest-token")
+_TOKEN_FILE = os.environ.get("EU_RAG_INGEST_TOKEN_FILE") or str(_paths.legacy("eu-rag-ingest-token"))
 
 
 def _token_and_source() -> "tuple[str, str | None]":

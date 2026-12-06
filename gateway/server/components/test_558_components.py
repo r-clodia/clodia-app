@@ -213,9 +213,8 @@ class _Instance(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
         env = patch.dict(os.environ, {
-            "CLODIA_TOOLS_STATE_DIR": str(self.base / "state"),
-            "CLODIA_DATA": str(self.base / "data"),
-            "CLODIA_VAULT_DIR": str(self.base / "vault"),
+            # One root since #750: state in gateway/state, vault in gateway/vault.
+            "CLODIA_HOME": str(self.base),
             "CLODIA_AUDIT_DIR": str(self.base / "audit"),
             "CLODIA_AUDIT_KEY_DIR": str(self.base / "auditkey"),
             "CLODIA_EGRESS_ENFORCE": "on",
@@ -223,7 +222,7 @@ class _Instance(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         for p in (patch.object(resolved, "_first_seen_path",
-                               lambda: self.base / "state" / "first-seen.json"),
+                               lambda: self.base / "gateway" / "state" / "first-seen.json"),
                   patch.object(resolved, "_DATA", self.base / "data"),
                   patch.object(builtin, "FIRST_PARTY_PACKS",
                                frozenset({"fixture-pack", "broken-pack",
@@ -382,7 +381,8 @@ class TrustTests(_Instance):
             self.assertEqual(trust.allowed_orgs(), {"r-clodia"})
 
     def test_shared_state_dir_refuses_everything(self) -> None:
-        with patch.dict(os.environ, {"CLODIA_TOOLS_STATE_DIR": str(self.base / "data")}):
+        from .. import state_paths
+        with patch.object(state_paths, "is_isolated", return_value=False):
             self.assertIn("not isolated", trust.refusal(*self._comp()))
 
     def test_owner_approval_hook_is_default_deny(self) -> None:
@@ -411,7 +411,7 @@ class PinTests(_Instance):
         self.assertEqual(row["status"], "loaded", row)
         pin = store.pin_of("fixture-pack", "gw")
         self.assertEqual(pin.commit, self.fetcher.commits[-1])
-        state = (self.base / "state").resolve()
+        state = (self.base / "gateway" / "state").resolve()
         self.assertTrue(str(pin.dir.resolve()).startswith(str(state / "components")))
         self.assertFalse(str(pin.dir.resolve()).startswith(str((self.base / "data").resolve())))
         # Only source.path is extracted, and importing it wrote no bytecode.
