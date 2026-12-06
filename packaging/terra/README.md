@@ -15,6 +15,9 @@ The rest of the stack (rag-pg, rag-search, ingress, egress-proxy, drawio-mcp,
 whatsapp) is not touched. In the native app `drawio-mcp` is no longer a
 service: it-pack ≥ 0.26.0 runs it as a stdio backend from the pack's own Node
 prefix (clodia-platform#763). terra keeps the container until #758.
+Likewise `rag-search` and `rag-pg`: natively RAG is built into the gateway
+(SQLite + sqlite-vec, clodia-platform#769); #758 moves terra's collections with
+`cli.py rag import-jsonl`.
 
 ## Switch
 

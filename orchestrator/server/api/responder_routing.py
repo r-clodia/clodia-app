@@ -2,32 +2,26 @@
 
 Invece di far rispondere sempre il bot di rango più alto (Clodia), si
 instrada il messaggio all'agente specialista il cui DOMINIO matcha meglio — con
-un embedding locale (MiniLM del micro-servizio eu-rag), quindi SENZA un turno
-LLM di dispatch. Il rango resta il FALLBACK quando nessuno specialista è
+un embedding locale (multilingual-e5-small del RAG integrato nel gateway,
+clodia-platform#769), quindi SENZA un turno LLM di dispatch. Il rango resta il FALLBACK quando nessuno specialista è
 chiaramente pertinente.
 
-Costo: 1 chiamata /embed per messaggio (~ms, offline); i profili degli agenti
-sono vettorizzati una volta e cachati. Se /embed è irraggiungibile → None, e il
-chiamante ricade sulla selezione per rango (nessuna dipendenza dura).
+Costo: 1 chiamata `/internal/rag/embed_route` del gateway per messaggio (~ms,
+offline); i profili degli agenti sono vettorizzati una volta e cachati. Se il
+gateway risponde altro che 200 (RAG integrato spento, modello non pronto: 503)
+→ None, e il chiamante ricade sulla selezione per rango (nessuna dipendenza dura).
+Nessuna chiamata a un host che non sia il gateway.
 """
 from __future__ import annotations
 
 import hashlib
 import logging
 import os
-import urllib.parse
-import urllib.request
-import json
 from datetime import datetime, timezone
 
 from . import router_config
 
 LOG = logging.getLogger("agent-server.responder_routing")
-
-# The rag-search container of this instance, on the internal network (#603).
-# The text of every channel message goes there: the default must never be a
-# host outside the stack.
-EMBED_URL = os.environ.get("EU_RAG_SEARCH_URL", "http://rag-search:7900").rstrip("/")
 
 # Rapporto della soglia soft rispetto a quella hard: deve stare in (0, 1], altrimenti
 # soft_threshold >= threshold e il multi-fallback diventa codice morto senza avviso.
@@ -47,12 +41,15 @@ def embed_text(text: str, role: str = "query") -> list[float] | None:
     text = (text or "").strip()
     if not text:
         return None
+    from . import gateway_internal, rag_store
     try:
-        url = f"{EMBED_URL}/embed_route?" + urllib.parse.urlencode(
-            {"text": text[:_MAX_QUERY_CHARS], "role": role})
-        with urllib.request.urlopen(url, timeout=6) as r:
-            data = json.loads(r.read())
-        v = data.get("vector")
+        r = gateway_internal.http().get(
+            rag_store._rag_url("embed_route"), headers=rag_store._headers(),
+            params={"text": text[:_MAX_QUERY_CHARS], "role": role}, timeout=6)
+        if r.status_code != 200:
+            LOG.info("embed non disponibile (HTTP %s): fallback a rango", r.status_code)
+            return None
+        v = r.json().get("vector")
         return v if isinstance(v, list) and v else None
     except Exception as e:  # noqa: BLE001
         LOG.warning("embed non disponibile (%s): fallback a rango", str(e)[:100])
@@ -71,10 +68,9 @@ def _rag_title_list(collection: str) -> list[str]:
     if hit and (time.time() - hit[0]) < _RAG_TTL:
         return hit[1]
     titles: list[str] = []
+    from . import rag_store
     try:
-        url = f"{EMBED_URL}/documents?" + urllib.parse.urlencode({"collection": collection})
-        with urllib.request.urlopen(url, timeout=6) as r:
-            docs = (json.loads(r.read()) or {}).get("documents") or []
+        docs = rag_store.list_documents(collection)
         titles = [str(d.get("name") or "").replace("-", " ").replace("_", " ").strip()
                   for d in docs if d.get("name")]
     except Exception:  # noqa: BLE001

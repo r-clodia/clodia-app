@@ -1515,6 +1515,53 @@ async def backup_configure(request: Request):
         return JSONResponse({"error": str(e)[:300]}, status_code=400)
 
 
+# -- RAG engine settings (clodia-platform#769) ------------------------------------
+async def rag_status(request: Request):
+    if not _authorized(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    from .rag import router as rag_router
+    return JSONResponse(await asyncio.to_thread(rag_router.status))
+
+
+async def rag_enable(request: Request):
+    """`{enabled: true|false}` (default true): built-in RAG on — the model is
+    then fetched in the background — or off."""
+    if not _authorized(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    from .rag import admin as rag_admin
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    on = (body or {}).get("enabled", True) is not False
+    return JSONResponse(await asyncio.to_thread(rag_admin.enable if on else rag_admin.disable))
+
+
+async def rag_remote_set(request: Request):
+    if not _authorized(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    from .rag import admin as rag_admin
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "bad_json"}, status_code=400)
+    try:
+        return JSONResponse(await asyncio.to_thread(rag_admin.set_remote, body or {}))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)[:300]}, status_code=400)
+
+
+async def rag_remote_remove(request: Request):
+    if not _authorized(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    from .rag import admin as rag_admin
+    try:
+        return JSONResponse(await asyncio.to_thread(rag_admin.remove_remote,
+                                                    request.path_params["rid"]))
+    except LookupError as e:
+        return JSONResponse({"error": str(e)}, status_code=404)
+
+
 async def backup_status(request: Request):
     if not _authorized(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
@@ -1796,6 +1843,10 @@ routes = [
           methods=["POST"]),
     Route("/tools/connectors/{id}/pairing", connector_pairing,
           methods=["GET", "POST"]),
+    Route("/tools/rag/status", rag_status, methods=["GET"]),
+    Route("/tools/rag/enable", rag_enable, methods=["POST"]),
+    Route("/tools/rag/remotes", rag_remote_set, methods=["POST"]),
+    Route("/tools/rag/remotes/{rid}", rag_remote_remove, methods=["DELETE"]),
     Route("/tools/backup/config", backup_configure, methods=["POST"]),
     Route("/tools/backup/status", backup_status, methods=["GET"]),
     Route("/tools/backup/snapshots", backup_snapshots, methods=["GET"]),

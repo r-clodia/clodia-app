@@ -3,6 +3,7 @@
 	import EgressWhitelistPanel from '$lib/components/EgressWhitelistPanel.svelte';
 	import DmToolsPanel from '$lib/components/DmToolsPanel.svelte';
 	import AuditTrailPanel from '$lib/components/AuditTrailPanel.svelte';
+	import RagEnginePanel from '$lib/components/RagEnginePanel.svelte';
 	import { isAdmin } from '$lib/stores/capabilities';
 	import { onMount } from 'svelte';
 	import {
@@ -203,6 +204,11 @@
 {#if $isAdmin}
 	<!-- Audit trail (clodia-platform#447): admin only, like the export it offers. -->
 	<AuditTrailPanel />
+{/if}
+
+{#if $isAdmin}
+	<!-- The RAG engine (clodia-platform#769): built-in on/off, remote servers. -->
+	<RagEnginePanel />
 {/if}
 
 <section class="card aliases">

@@ -119,5 +119,38 @@ class ListDocumentsTests(unittest.TestCase):
         self.assertEqual(403, r.status_code)
 
 
+class EmbedRouteTests(unittest.TestCase):
+    """#769: the orchestrator's routing embeds here, not at rag-search."""
+
+    def setUp(self) -> None:
+        self.client = TestClient(Starlette(routes=rag_api.routes))
+
+    def _get(self, payload, **params):
+        params.setdefault("text", "ciao")
+        return self.client.get("/internal/rag/embed_route", headers=_H, params=params)
+
+    def test_the_service_role_gets_a_vector(self) -> None:
+        from .rag import embed, model, router
+        with _sessione(_RUNNER), patch.object(router, "builtin_enabled", lambda: True), \
+                patch.object(model, "ready", lambda: True), \
+                patch.object(embed, "encode_one", lambda t, r: [0.5] * 384) as _e:
+            r = self._get(_RUNNER, role="passage")
+        self.assertEqual(200, r.status_code)
+        self.assertEqual((r.json()["dim"], r.json()["model"]), (384, "e5-small"))
+
+    def test_not_ready_is_503(self) -> None:
+        from .rag import router
+        with _sessione(_RUNNER), patch.object(router, "builtin_enabled", lambda: False):
+            self.assertEqual(503, self._get(_RUNNER).status_code)
+
+    def test_only_the_agent_server(self) -> None:
+        with _sessione({"agent": "clodia"}):
+            self.assertEqual(403, self._get({}).status_code)
+
+    def test_bad_role_is_400(self) -> None:
+        with _sessione(_RUNNER):
+            self.assertEqual(400, self._get(_RUNNER, role="other").status_code)
+
+
 if __name__ == "__main__":
     unittest.main()
