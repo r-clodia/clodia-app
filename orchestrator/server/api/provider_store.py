@@ -27,6 +27,7 @@ import asyncio
 import requests
 
 from ..colony import pki
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.api.provider_store")
 
@@ -50,7 +51,7 @@ def _base_url() -> str:
     explicit = os.environ.get("CLODIA_TOOLS_PROVIDERS_URL")
     if explicit:
         return explicit.rstrip("/")
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -74,7 +75,7 @@ def read(pid: str) -> dict | None:
     """
     url = f"{_base_url()}/{pid}"
     try:
-        r = requests.get(url, headers=_headers(), timeout=_HTTP_TIMEOUT)
+        r = _gwi.http().get(url, headers=_headers(), timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise ProviderStoreError(f"gateway irraggiungibile per GET {pid}: {e}") from e
     if r.status_code == 404:
@@ -92,7 +93,7 @@ def write(pid: str, data: dict) -> None:
     ProviderStoreError su qualsiasi errore (il login/refresh deve accorgersene)."""
     url = f"{_base_url()}/{pid}"
     try:
-        r = requests.put(url, headers=_headers(), json=data, timeout=_HTTP_TIMEOUT)
+        r = _gwi.http().put(url, headers=_headers(), json=data, timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise ProviderStoreError(f"gateway irraggiungibile per PUT {pid}: {e}") from e
     if r.status_code != 200:
@@ -103,7 +104,7 @@ def delete(pid: str) -> None:
     """Rimuove il bundle dal vault del gateway (disconnect). Idempotente."""
     url = f"{_base_url()}/{pid}"
     try:
-        r = requests.delete(url, headers=_headers(), timeout=_HTTP_TIMEOUT)
+        r = _gwi.http().delete(url, headers=_headers(), timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise ProviderStoreError(f"gateway irraggiungibile per DELETE {pid}: {e}") from e
     if r.status_code != 200:
@@ -114,7 +115,7 @@ def list_ids() -> set[str]:
     """ID dei provider con credenziale presente nel vault. Una sola chiamata,
     nessun segreto trasferito. Solleva ProviderStoreError su errore."""
     try:
-        r = requests.get(_base_url(), headers=_headers(), timeout=_HTTP_TIMEOUT)
+        r = _gwi.http().get(_base_url(), headers=_headers(), timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise ProviderStoreError(f"gateway irraggiungibile per LIST: {e}") from e
     if r.status_code != 200:

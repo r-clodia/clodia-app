@@ -26,6 +26,7 @@ import time
 from typing import Any
 
 from .core import trace as _trace
+from .api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.audit")
 
@@ -42,7 +43,7 @@ def new_span_id() -> str:
 
 
 def _url() -> str:
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -63,7 +64,7 @@ async def report(event: dict) -> bool:
         return False  # no gateway trust channel (dev): nothing to report to
     try:
         import httpx
-        async with httpx.AsyncClient(timeout=_TIMEOUT) as c:
+        async with _gwi.httpx_async_client(timeout=_TIMEOUT) as c:
             r = await c.post(_url(), json=_prune(event),
                              headers={"X-Orchestrator-Secret": secret})
         if r.status_code != 200:
@@ -89,7 +90,7 @@ def report_sync(event: dict) -> bool:
         return False
     try:
         import httpx
-        with httpx.Client(timeout=_TIMEOUT) as c:
+        with _gwi.httpx_client(timeout=_TIMEOUT) as c:
             r = c.post(_url(), json=_prune(event), headers={"X-Orchestrator-Secret": secret})
         if r.status_code != 200:
             LOG.warning("audit: %s not recorded by the gateway (%s)",

@@ -46,6 +46,7 @@ from typing import Iterable, Optional
 import yaml
 
 from ..config import data_path, workspace_path
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.agents.trifecta")
 
@@ -274,10 +275,9 @@ def egress_confinement(force: bool = False) -> dict:
     if secret:
         try:
             import httpx
-            mcp = os.environ.get("CLODIA_TOOLS_MCP_URL",
-                                 "http://clodia-tools:7849/mcp/").rstrip("/")
+            mcp = _gwi.mcp_like().rstrip("/")
             base = mcp[:-len("/mcp")] if mcp.endswith("/mcp") else mcp
-            r = httpx.get(f"{base}/internal/egress",
+            r = _gwi.httpx_get(f"{base}/internal/egress",
                           headers={"X-Orchestrator-Secret": secret}, timeout=4.0)
             r.raise_for_status()
             out = r.json()
@@ -324,10 +324,9 @@ def uri_allowed(uri: Optional[str]) -> Optional[bool]:
         return None
     try:
         import httpx
-        mcp = os.environ.get("CLODIA_TOOLS_MCP_URL",
-                             "http://clodia-tools:7849/mcp/").rstrip("/")
+        mcp = _gwi.mcp_like().rstrip("/")
         base = mcp[:-len("/mcp")] if mcp.endswith("/mcp") else mcp
-        r = httpx.get(f"{base}/internal/egress", params={"uri": uri},
+        r = _gwi.httpx_get(f"{base}/internal/egress", params={"uri": uri},
                       headers={"X-Orchestrator-Secret": secret}, timeout=4.0)
         r.raise_for_status()
         return bool(r.json().get("allowed"))

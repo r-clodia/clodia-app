@@ -20,6 +20,7 @@ import os
 import requests
 
 from ..colony import pki
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.api.rag_store")
 
@@ -45,7 +46,7 @@ def _rag_url(risorsa: str = "collections") -> str:
         base = (explicit[: -len("/collections")]
                 if explicit.endswith("/collections") else explicit)
         return f"{base}/{risorsa}"
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+    mcp = _gwi.mcp_like()
     base = mcp.rstrip("/")
     if base.endswith("/mcp"):
         base = base[: -len("/mcp")]
@@ -77,7 +78,7 @@ def list_collections() -> list[dict]:
     risponde: quello sì impedisce di sapere qualunque cosa.
     """
     try:
-        r = requests.get(_base_url(), headers=_headers(), timeout=_HTTP_TIMEOUT)
+        r = _gwi.http().get(_base_url(), headers=_headers(), timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise RagStoreError(f"gateway irraggiungibile per GET collections: {e}") from e
     if r.status_code == 502:
@@ -103,7 +104,7 @@ def collection_tier(collection: str) -> str | None:
     A collection without a declared tier is `SEAL-0`, as the gateway reads it
     (`rag.collections`)."""
     try:
-        r = requests.get(_base_url(), headers=_headers(), timeout=_HTTP_TIMEOUT)
+        r = _gwi.http().get(_base_url(), headers=_headers(), timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise RagStoreError(f"gateway irraggiungibile per GET collections: {e}") from e
     if r.status_code != 200:
@@ -133,7 +134,7 @@ def list_documents(collection: str) -> list[dict]:
     traduce in 503.
     """
     try:
-        r = requests.get(_rag_url("documents"), headers=_headers(),
+        r = _gwi.http().get(_rag_url("documents"), headers=_headers(),
                          params={"collection": collection}, timeout=_HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise RagStoreError(f"gateway irraggiungibile per GET documents: {e}") from e

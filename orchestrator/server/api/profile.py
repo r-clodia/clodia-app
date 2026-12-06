@@ -17,13 +17,14 @@ from fastapi.responses import Response
 
 from ..colony import pki
 from .agents import _principal_from_request
+from ..api import gateway_internal as _gwi
 
 router = APIRouter()
 _HTTP_TIMEOUT = 15
 
 
 def _base_url() -> str:
-    mcp = os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/").rstrip("/")
+    mcp = _gwi.mcp_like().rstrip("/")
     base = mcp[: -len("/mcp")] if mcp.endswith("/mcp") else mcp
     return f"{base}/internal/profile"
 
@@ -72,7 +73,7 @@ def _relay(resp: requests.Response):
 @router.get("/clodia/agents/{name}/profile")
 def get_profile(name: str, request: Request):
     p = _principal(request)
-    r = requests.get(f"{_base_url()}/{name}", headers=_headers(p), timeout=_HTTP_TIMEOUT)
+    r = _gwi.http().get(f"{_base_url()}/{name}", headers=_headers(p), timeout=_HTTP_TIMEOUT)
     return _relay(r)
 
 
@@ -101,7 +102,7 @@ async def grant_profile(name: str, request: Request):
 @router.get("/clodia/agents/{name}/profile/files")
 def list_profile_files(name: str, request: Request):
     p = _principal(request)
-    r = requests.get(f"{_base_url()}/{name}/files", headers=_headers(p), timeout=_HTTP_TIMEOUT)
+    r = _gwi.http().get(f"{_base_url()}/{name}/files", headers=_headers(p), timeout=_HTTP_TIMEOUT)
     return _relay(r)
 
 
@@ -118,7 +119,7 @@ async def upload_profile_file(name: str, request: Request):
 @router.get("/clodia/agents/{name}/profile/files/{filename}")
 def download_profile_file(name: str, filename: str, request: Request):
     p = _principal(request)
-    r = requests.get(f"{_base_url()}/{name}/files/{filename}", headers=_headers(p), timeout=60)
+    r = _gwi.http().get(f"{_base_url()}/{name}/files/{filename}", headers=_headers(p), timeout=60)
     if r.status_code >= 400:
         raise HTTPException(r.status_code, "download non riuscito")
     from urllib.parse import quote
@@ -129,5 +130,5 @@ def download_profile_file(name: str, filename: str, request: Request):
 @router.delete("/clodia/agents/{name}/profile/files/{filename}")
 def delete_profile_file(name: str, filename: str, request: Request):
     p = _principal(request)
-    r = requests.delete(f"{_base_url()}/{name}/files/{filename}", headers=_headers(p), timeout=_HTTP_TIMEOUT)
+    r = _gwi.http().delete(f"{_base_url()}/{name}/files/{filename}", headers=_headers(p), timeout=_HTTP_TIMEOUT)
     return _relay(r)

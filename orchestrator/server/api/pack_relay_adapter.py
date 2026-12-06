@@ -39,6 +39,7 @@ import requests
 
 from . import topics_client
 from .relay_adapters import RelayAdapter, neutralise_at_words
+from . import gateway_internal as _gwi
 
 LOG = logging.getLogger("agent-server.pack_relay_adapter")
 
@@ -58,7 +59,7 @@ def _post(connector: str, action: str, body: dict, timeout: float) -> dict:
     """Same identity as every other call the agent-server makes to the gateway
     for itself: a ckt1 token of the `clodia` principal with `role: agent-server`
     (`topics_client._headers`)."""
-    r = requests.post(_channels_url(connector, action),
+    r = _gwi.http().post(_channels_url(connector, action),
                       headers=topics_client._headers(), json=body, timeout=timeout)
     r.raise_for_status()
     return r.json()

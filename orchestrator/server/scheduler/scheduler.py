@@ -37,6 +37,7 @@ from .catch_up import CatchUpEntry, CatchUpPacer, CatchUpSettings, WakeDetector
 from ..core.events import bus
 from ..core.models import Event
 from ..sdk_runtime.session import known_kind, manager
+from ..api import gateway_internal as _gwi
 
 LOG = logging.getLogger("scheduler")
 
@@ -1186,10 +1187,10 @@ def _call_logic_run(verb: str, args: dict) -> dict:
     import os
     import requests
     base = (os.environ.get("CLODIA_TOOLS_URL")
-            or os.environ.get("CLODIA_TOOLS_MCP_URL", "http://clodia-tools:7849/mcp/")
+            or _gwi.mcp_like()
             .replace("/mcp/", "").rstrip("/"))
     secret = (os.environ.get("CLODIA_ORCHESTRATOR_SECRET") or "").strip()
-    r = requests.post(f"{base.rstrip('/')}/internal/logic-run",
+    r = _gwi.http().post(f"{base.rstrip('/')}/internal/logic-run",
                       json={"verb": verb, "args": args or {}},
                       headers={"X-Orchestrator-Secret": secret}, timeout=900)
     r.raise_for_status()

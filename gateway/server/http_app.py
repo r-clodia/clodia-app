@@ -11,6 +11,7 @@ Avvio: ``python cli.py --http [--host 0.0.0.0] [--port 7849]``.
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 from contextlib import asynccontextmanager
 
@@ -211,7 +212,46 @@ async def _lifespan(_app):
                 LOG.error("services: arresto non pulito: %s", e)
 
 
+INTERNAL_PREFIX = "/internal"
+#: The unix socket the internal app listens on (#751), set by the desktop app.
+INTERNAL_SOCKET_ENV = "CLODIA_GATEWAY_INTERNAL_SOCKET"
+
+
+def _is_internal(route) -> bool:
+    return str(getattr(route, "path", "")).startswith(INTERNAL_PREFIX)
+
+
+def _middleware():
+    from .audit.trace import TraceparentMiddleware
+    # Chi è in volo, su tutte le rotte (clodia-platform#316). Attorno a tutto
+    # e non alle due rotte della issue: nell'incidente del 7 set le rotte
+    # «innocenti» erano quelle in timeout, e un contatore puntato sui
+    # sospetti misura solo l'alibi.
+    # W3C `traceparent` of the request, for the audit trail (#463).
+    return [Middleware(inflight.InflightMiddleware), Middleware(TraceparentMiddleware)]
+
+
+def build_public_app() -> Starlette:
+    """What the TCP port serves when the internal app has its own socket
+    (#751): `/mcp`, `/tools/*`, `/proxy/token`, `/clodia/delegations*`,
+    `/health`. Never an `/internal` route: a spawn can reach the port."""
+    routes = [r for r in _routes() if not _is_internal(r)]
+    assert not any(_is_internal(r) for r in routes), "an /internal route on the public port"
+    return Starlette(routes=routes, middleware=_middleware(), lifespan=_lifespan)
+
+
+def build_internal_app() -> Starlette:
+    """Every `/internal/*` route (#751), served only on the unix socket the
+    orchestrator uses. No lifespan: it runs once, in the public app."""
+    return Starlette(routes=[r for r in _routes() if _is_internal(r)], middleware=_middleware())
+
+
 def build_app() -> Starlette:
+    """Everything on one port: tests, and a gateway started without a socket."""
+    return Starlette(routes=_routes(), middleware=_middleware(), lifespan=_lifespan)
+
+
+def _routes() -> list:
     handler = _AuthMiddleware(_sm.handle_request)
     # Backend UI (acquisizione credenziali tool) — auth bearer separata dal
     # ckt1 degli agenti; vedi server/tools_api.py.
@@ -270,28 +310,18 @@ def build_app() -> Starlette:
     from .stackdump_api import routes as stackdump_routes
     # Tool-call telemetry (#550): admins and the service role only.
     from .tool_calls_api import routes as tool_calls_routes
-    from .audit.trace import TraceparentMiddleware
     from starlette.routing import Route as _Route
-    return Starlette(
-        # Liveness for the desktop app's supervisor (#749): it starts the
-        # orchestrator only once this answers 200. No data, no caller needed.
-        routes=[_Route("/health", _health, methods=["GET"]),
-                Mount("/mcp", app=handler), *tools_routes, *providers_routes,
-                *imagegen_routes, *topics_routes, *profile_routes,
-                *channels_routes, *mail_courier_routes, *agents_routes, *vault_routes,
-                *tool_routes, *mint_routes, *gate_routes, *logic_routes,
-                *egress_routes, *proxy_auth_routes, *rag_routes, *databases_routes,
-                *audit_routes, *egress_proxy_routes, *connectors_routes,
-                *components_internal, *stackdump_routes, *tool_calls_routes,
-                *component_routes],
-        # Chi è in volo, su tutte le rotte (clodia-platform#316). Attorno a tutto
-        # e non alle due rotte della issue: nell'incidente del 7 set le rotte
-        # «innocenti» erano quelle in timeout, e un contatore puntato sui
-        # sospetti misura solo l'alibi.
-        # W3C `traceparent` of the request, for the audit trail (#463).
-        middleware=[Middleware(inflight.InflightMiddleware),
-                    Middleware(TraceparentMiddleware)],
-        lifespan=_lifespan)
+    # Liveness for the desktop app's supervisor (#749): it starts the
+    # orchestrator only once this answers 200. No data, no caller needed.
+    return [_Route("/health", _health, methods=["GET"]),
+            Mount("/mcp", app=handler), *tools_routes, *providers_routes,
+            *imagegen_routes, *topics_routes, *profile_routes,
+            *channels_routes, *mail_courier_routes, *agents_routes, *vault_routes,
+            *tool_routes, *mint_routes, *gate_routes, *logic_routes,
+            *egress_routes, *proxy_auth_routes, *rag_routes, *databases_routes,
+            *audit_routes, *egress_proxy_routes, *connectors_routes,
+            *components_internal, *stackdump_routes, *tool_calls_routes,
+            *component_routes]
 
 
 async def _health(_request):
@@ -326,6 +356,34 @@ def run_http(host: str = "0.0.0.0", port: int = 7849) -> None:
     # finisce nel buco cieco di #382.
     from . import isolation
     isolation.check_at_boot()
-    LOG.info("clodia-tools MCP HTTP in ascolto su %s:%s/mcp (log: %s)",
-             host, port, _dove or "solo stdout")
-    uvicorn.run(build_app(), host=host, port=port, log_level="info")
+    sock = (os.environ.get(INTERNAL_SOCKET_ENV) or "").strip()
+    if not sock:
+        LOG.info("clodia-tools MCP HTTP in ascolto su %s:%s/mcp (log: %s)",
+                 host, port, _dove or "solo stdout")
+        uvicorn.run(build_app(), host=host, port=port, log_level="info")
+        return
+    LOG.info("clodia-tools: public on %s:%s (/mcp, /tools), internal on %s (log: %s)",
+             host, port, sock, _dove or "solo stdout")
+    asyncio.run(_serve_split(host, port, sock))
+
+
+async def _serve_split(host: str, port: int, sock: str) -> None:
+    """Two servers, one event loop (#751): in-process state stays shared."""
+    import uvicorn
+    from pathlib import Path
+    p = Path(sock)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(p.parent, 0o700)
+    if p.exists() or p.is_symlink():
+        p.unlink()                      # a socket left by a previous run
+    public = uvicorn.Server(uvicorn.Config(build_public_app(), host=host, port=port,
+                                           log_level="info"))
+    internal = uvicorn.Server(uvicorn.Config(build_internal_app(), uds=str(p),
+                                             log_level="info", lifespan="off"))
+
+    async def tighten():
+        while not internal.started:
+            await asyncio.sleep(0.05)
+        os.chmod(p, 0o600)              # the orchestrator's uid only
+
+    await asyncio.gather(public.serve(), internal.serve(), tighten())
