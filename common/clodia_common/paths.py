@@ -260,6 +260,9 @@ def boot(role: str) -> Path:
     try:
         ensure_layout()
         selfcheck(role)
+        if role == "gateway":
+            # The person's shared folder (#750), served by the gateway.
+            local_shared().mkdir(parents=True, exist_ok=True)
         return home()
     except RuntimeError as e:
         print(f"{role}: refusing to start: {e} (the desktop app sets it, #750)", file=sys.stderr)

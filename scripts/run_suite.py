@@ -89,6 +89,9 @@ def test_env(base: dict) -> dict:
         # The app's layout (#750): one root, and the code next to it.
         "CLODIA_HOME": os.path.join(sandbox, "home"),
         "CLODIA_BUNDLE_ROOT": os.path.join(ROOT, "orchestrator"),
+        # The person's home too: ~/ClodiaShared is created and served there
+        # (#750), and no test may touch the real one.
+        "HOME": os.path.join(sandbox, "user"),
         "PYTHONIOENCODING": "utf-8",
     })
     return env
