@@ -223,14 +223,14 @@ async def _health_cached(*, backends: bool = True) -> dict:
         _inflight.pop(key, None)
 
 
-def _rag_ingest() -> dict:
+def _rag() -> dict:
+    """The RAG engine (#769): built-in on/off, the model's state, the remotes
+    with their token present or absent. No network call."""
     try:
-        from .eu_corpus import ingest_token_status
-        st = ingest_token_status()
+        from ..rag import router
+        return router.status(probe=False)
     except Exception as e:  # noqa: BLE001 - one part failing hides nothing else
-        return {"token": "unknown", "error": type(e).__name__}
-    return {"token": "present" if st["present"] else "missing",
-            "source": st["source"], "env": st["env"], "file": st["file"]}
+        return {"error": type(e).__name__}
 
 
 async def _run(*, backends: bool = True) -> dict:
@@ -242,7 +242,7 @@ async def _run(*, backends: bool = True) -> dict:
     mcp = await _backends() if backends else None
     out = {"gateway": _gateway(), "agent_server": agent_server,
            "courier": courier, "gateway_errors": errors,
-           "rag_ingest": _rag_ingest()}
+           "rag": _rag()}
     if mcp is not None:
         out["mcp_backends"] = {"count": len(mcp),
                                "failing": [b["name"] for b in mcp if not b["ok"]],

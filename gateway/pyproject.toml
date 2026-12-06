@@ -26,6 +26,12 @@ dependencies = [
     "python-pptx>=1.0.0",
     # Shared with the other backend: the OS layer, later the data paths (#749, #750).
     "clodia-common",
+    # The built-in RAG engine (clodia-platform#769): SQLite + sqlite-vec,
+    # multilingual-e5-small through ONNX Runtime. No torch.
+    "onnxruntime>=1.20.0",
+    "tokenizers>=0.20.0",
+    "sqlite-vec>=0.1.6",
+    "numpy>=1.26.0",
 ]
 
 [tool.uv]
