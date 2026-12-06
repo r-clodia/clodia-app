@@ -20,7 +20,6 @@ from .manifest import (  # noqa: F401
     Provider,
     Registry,
     Scheme,
-    Service,
     Transport,
     VerbMapping,
     build_registry,
@@ -28,5 +27,4 @@ from .manifest import (  # noqa: F401
     core_namespaces,
     load_manifest,
     parse_connector,
-    parse_services,
 )

@@ -72,7 +72,7 @@ PROBE_READER = (
     "sys.exit(0)\n"
 )
 
-#: Stessa base del pool di uid dei servizi di pack (`services.launch`): è il
+#: Stessa base del vecchio pool di uid dei servizi di pack (rimossi, #753): è il
 #: numero da cui partono gli uid non privilegiati di questa istanza quando
 #: nessuno dichiara niente.
 DEFAULT_SANDBOX_UID = 60000

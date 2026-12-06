@@ -102,21 +102,55 @@ def _connector(base: str, *, attachments: bool = False, with_relay: bool = True,
         "schemes": [{"scheme": "sms", "direction": "both",
                      "forms": [{"label": "number", "pattern": r"\+[0-9]{6,15}",
                                 "example": "+39333000111"}]}],
-        "services": [{"name": "sms-relay", "command": ["python3", "relay.py"],
-                      "health": {"kind": "tcp",
-                                 "target": base.removeprefix("http://")}}],
         "topic_actions": [{"id": "sms-link", "label": "SMS", "binding": "channel",
                            "fields": [{"name": "chat"}],
                            "adds": {"ingress": ["sms:{chat}"],
                                     "egress": ["sms:{chat}"]}}],
     }
+    # The transport is a mounted MCP backend of the pack (#641): pack services
+    # were removed (#753). `_backend_via` answers for it from a `_Service`.
     if with_relay:
-        c["relay"] = {"service": "sms-relay", "base": base, "label": "SMS",
+        c["relay"] = {"backend": "sms-relay", "label": "SMS",
                       "attachments": attachments}
     if with_pairing:
-        c["pairing"] = {"service": "sms-relay", "base": base}
+        c["pairing"] = {"backend": "sms-relay"}
     c.update(extra)
     return c
+
+
+_TOOL_ROUTE = {"relay_poll": ("POST", "/poll"), "relay_send": ("POST", "/send"),
+               "relay_download": ("POST", "/download"),
+               "pairing_status": ("GET", "/status"), "pairing_start": ("POST", "/pair")}
+
+
+def _backend_via(stack, svc, running=lambda: True):
+    """`channels_api.call_backend` (and the ownership check before it)
+    answered by `svc` over HTTP, with call_backend's contract: unreachable →
+    RelayUnavailable, a 4xx → RelayFailed(status, payload), else the JSON."""
+    import httpx
+
+    async def call_backend(connector, backend, tool, body, *, timeout, max_bytes):
+        if not running() or svc.closed:
+            raise channels_api.RelayUnavailable(f"backend '{backend}' not reachable")
+        method, path = _TOOL_ROUTE[tool]
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as c:
+            r = await c.request(method, svc.base + path, json=None if method == "GET" else body,
+                                headers={"X-Clodia-Service-Token": svc.token})
+        if len(r.content) > max_bytes:
+            raise channels_api.RelayFailed(f"backend answer over {max_bytes} bytes")
+        try:
+            data = r.json()
+        except ValueError:
+            raise channels_api.RelayFailed("backend answer is not JSON")
+        if r.status_code >= 400:
+            raise channels_api.RelayFailed(f"{tool}: {r.status_code}", status=r.status_code,
+                                           payload=data if isinstance(data, dict) else None)
+        if not isinstance(data, dict):
+            raise channels_api.RelayFailed("backend answer is not a JSON object")
+        return data
+    stack.enter_context(patch.object(channels_api, "call_backend", call_backend))
+    stack.enter_context(patch.object(resolved, "owned_backend_entry",
+                                     lambda pack, backend: {"pack": pack, "name": backend}))
 
 
 def _pack(base: str, **kw) -> dict:
@@ -167,74 +201,39 @@ def _parse(base=BASE, **kw):
 class ManifestTests(unittest.TestCase):
     def test_relay_and_pairing_parse(self):
         c = _parse(attachments=True)
-        self.assertEqual((c.relay.service, c.relay.base, c.relay.label,
-                          c.relay.attachments),
-                         ("sms-relay", BASE, "SMS", True))
-        self.assertEqual((c.pairing.service, c.pairing.base, c.pairing.status,
-                          c.pairing.start), ("sms-relay", BASE, "/status", "/pair"))
+        self.assertEqual((c.relay.backend, c.relay.label, c.relay.attachments),
+                         ("sms-relay", "SMS", True))
+        self.assertEqual(c.pairing.backend, "sms-relay")
 
-    def test_attachments_default_false_and_pairing_paths_custom(self):
+    def test_services_and_the_service_form_are_refused(self):
+        """#753: pack services were removed; only `backend` transports remain."""
+        self._refused("pack services were removed", services=[{"name": "x", "command": ["x"]}])
+        self._refused("pack services were removed", **{"relay": {
+            "service": "sms-relay", "base": BASE, "label": "SMS"}})
+        self._refused("pack services were removed", **{"pairing": {"service": "s", "base": BASE}})
+        self._refused("`backend` is required", **{"relay": {"label": "SMS"}})
+
+    def test_attachments_default_false(self):
         c = _parse(with_pairing=False)
         self.assertFalse(c.relay.attachments)
         self.assertIsNone(c.pairing)
-        c = parse_connector(_connector(BASE, **{"pairing": {
-            "service": "sms-relay", "base": BASE,
-            "status": "/link/state", "start": "/link/start"}}),
-            pack="p", reserved=frozenset())
-        self.assertEqual((c.pairing.status, c.pairing.start),
-                         ("/link/state", "/link/start"))
-
-    def test_loopback_hosts_accepted(self):
-        for base in ("http://127.0.0.1:1", "http://localhost:8080",
-                     "http://[::1]:65535"):
-            self.assertEqual(_parse(base, **{"relay": {
-                "service": "sms-relay", "base": base, "label": "SMS"}}).relay.base,
-                base)
 
     def _refused(self, fragment: str, **kw):
         with self.assertRaises(ManifestError) as cm:
             _parse(**kw)
         self.assertIn(fragment, str(cm.exception))
 
-    def test_bad_bases_are_refused(self):
-        for base in ("https://127.0.0.1:8731", "http://10.0.0.1:8731",
-                     "http://127.0.0.1", "http://127.0.0.1:8731/",
-                     "http://127.0.0.1:8731/x", "http://127.0.0.1:8731?a=1",
-                     "http://u@127.0.0.1:8731", "http://127.0.0.1:8731#f",
-                     "http://127.0.0.1.evil.io:80", "http://127.0.0.1:87 31",
-                     "ftp://127.0.0.1:21", "http://[::1"):
-            for key in ("relay", "pairing"):
-                with self.subTest(base=base, key=key):
-                    with self.assertRaises(ManifestError):
-                        _parse(**{key: {"service": "sms-relay", "base": base,
-                                        "label": "SMS"}})
-
-    def test_the_service_must_be_the_connectors_own(self):
-        self._refused("not one of this connector's services", **{"relay": {
-            "service": "other", "base": BASE, "label": "SMS"}})
-        self._refused("not one of this connector's services", **{"pairing": {
-            "service": "other", "base": BASE}})
-
     def test_relay_needs_a_scheme_with_forms(self):
         self._refused("forms", schemes=[{"scheme": "sms", "direction": "both"}],
                       topic_actions=[])
 
     def test_label_rules_and_unknown_keys(self):
-        self._refused("label", **{"relay": {"service": "sms-relay", "base": BASE}})
-        self._refused("label", **{"relay": {"service": "sms-relay", "base": BASE,
-                                            "label": "x" * 33}})
-        self._refused("unknown keys", **{"relay": {"service": "sms-relay",
-                                                   "base": BASE, "label": "SMS",
+        self._refused("label", **{"relay": {"backend": "sms-relay"}})
+        self._refused("label", **{"relay": {"backend": "sms-relay", "label": "x" * 33}})
+        self._refused("unknown keys", **{"relay": {"backend": "sms-relay", "label": "SMS",
                                                    "path": "/x"}})
         self._refused("expected true or false", **{"relay": {
-            "service": "sms-relay", "base": BASE, "label": "SMS",
-            "attachments": "yes"}})
-
-    def test_pairing_paths_are_plain(self):
-        for path in ("status", "/../x", "//x", "/a b", "/x?y", "http://e/x"):
-            with self.subTest(path=path):
-                self._refused("plain path", **{"pairing": {
-                    "service": "sms-relay", "base": BASE, "status": path}})
+            "backend": "sms-relay", "label": "SMS", "attachments": "yes"}})
 
     def test_an_extends_connector_may_not_declare_them(self):
         for key in ("relay", "pairing"):
@@ -242,7 +241,7 @@ class ManifestTests(unittest.TestCase):
                 raw = {"id": "sms-x", "manifest_version": 1, "namespace": "smsx",
                        "extends": "sms",
                        "providers": [{"id": "x"}],
-                       key: {"service": "s", "base": BASE, "label": "SMS"}}
+                       key: {"backend": "s", "label": "SMS"}}
                 with self.assertRaises(ManifestError) as cm:
                     parse_connector(raw, pack="p", reserved=frozenset())
                 self.assertIn(key, str(cm.exception))
@@ -310,9 +309,7 @@ class _RouteCase(unittest.TestCase):
         stack.enter_context(_installed(_pack(self.svc.base,
                                              attachments=self.attachments)))
         self.running = True
-        stack.enter_context(patch.object(
-            channels_api, "service_token",
-            lambda c, s: self.svc.token if self.running else None))
+        _backend_via(stack, self.svc, lambda: self.running)
         self.auth = ({"agent": "clodia"}, None)
         stack.enter_context(patch.object(
             channels_api.internal_auth, "authorize",
@@ -437,12 +434,6 @@ class ChannelDownloadTests(_RouteCase):
                                     "mime": "text/plain"})
         self.assertEqual(self.svc.calls, [("POST", "/download", {"file_id": "f1"})])
 
-
-class BaseRecheckTests(unittest.TestCase):
-    def test_forward_refuses_a_non_loopback_base_at_call_time(self):
-        with self.assertRaises(channels_api.RelayRefused):
-            asyncio.run(channels_api.forward("http://10.0.0.1:80", "/send", {},
-                                             timeout=1, max_bytes=10, token="t"))
 
 
 # --------------------------------------------------------------------------
@@ -690,108 +681,7 @@ class DeliverProfileAndOwnershipTests(DeliverTests):
         self.assertEqual(self.sent, [])
 
 
-class ServiceAddressTests(unittest.TestCase):
-    """S1: the base is where the named service listens; one port, one owner."""
 
-    def _with_health(self, health):
-        raw = _connector(BASE)
-        if health is None:
-            raw["services"][0].pop("health")
-        else:
-            raw["services"][0]["health"] = health
-        return raw
-
-    def test_the_base_must_match_the_health_target(self):
-        for health in (None,
-                       {"kind": "command", "target": "true"},
-                       {"kind": "tcp", "target": "127.0.0.1:8732"},
-                       {"kind": "http", "target": "http://127.0.0.1:9999/health"},
-                       {"kind": "tcp", "target": "localhost:8731"}):
-            with self.subTest(health=health):
-                with self.assertRaises(ManifestError):
-                    parse_connector(self._with_health(health), pack="p",
-                                    reserved=frozenset())
-
-    def test_an_http_health_on_the_same_address_is_accepted(self):
-        c = parse_connector(self._with_health(
-            {"kind": "http", "target": "http://127.0.0.1:8731/health"}),
-            pack="p", reserved=frozenset())
-        self.assertEqual(c.relay.base, BASE)
-
-    def test_two_connectors_may_not_share_a_port(self):
-        other = _pack("http://localhost:8731")
-        other["name"] = "other-pack"
-        oc = other["connectors"][0]
-        oc.update(id="sms2", namespace="sms2", label="SMS 2")
-        oc["schemes"][0]["scheme"] = "sms2"
-        oc["topic_actions"][0]["adds"] = {"ingress": ["sms2:{chat}"],
-                                          "egress": ["sms2:{chat}"]}
-        with self.assertRaises(ManifestError) as cm:
-            build_registry({"sms-demo-pack": _pack(BASE), "other-pack": other},
-                           reserved=frozenset())
-        self.assertIn("8731", str(cm.exception))
-        self.assertEqual(set(cm.exception.packs), {"sms-demo-pack", "other-pack"})
-
-
-class ServiceTokenTests(_RouteCase):
-    """S2: every forwarded call carries the per-start token."""
-
-    def test_the_token_is_sent_and_a_wrong_one_is_refused_by_the_service(self):
-        self.svc.answers["POST /send"] = (200, {"ok": True, "message_id": 1})
-        self.assertEqual(self.post("/internal/channels/sms/send",
-                                   {"chat_id": "+1", "text": "x"}).status_code, 200)
-        self.assertEqual(self.svc.refused, 0)
-        with patch.object(channels_api, "service_token", lambda c, s: "stale"):
-            r = self.post("/internal/channels/sms/send", {"chat_id": "+1", "text": "x"})
-        self.assertEqual(r.status_code, 502)
-        self.assertEqual(self.svc.refused, 1)
-
-    def test_no_token_means_unavailable(self):
-        with self.assertRaises(channels_api.RelayUnavailable):
-            asyncio.run(channels_api.forward(self.svc.base, "/send", {}, timeout=1,
-                                             max_bytes=100, token=""))
-        self.assertEqual(self.svc.calls, [])
-
-
-class SupervisorTokenTests(unittest.TestCase):
-    """S2: the supervisor makes a new secret per start, injects it, forgets it."""
-
-    def test_token_injected_per_start_and_cleared_on_stop(self):
-        import os
-        import sys
-        import tempfile
-        import time
-        from pathlib import Path
-        from .connectors.manifest import Service
-        from .services import launch
-        from .services.supervisor import Supervisor
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        script = ("import os,time;"
-                  "open(os.path.join(os.environ['CLODIA_SERVICE_STATE_DIR'],'tok'),'w')"
-                  ".write(os.environ.get('CLODIA_SERVICE_TOKEN',''));time.sleep(300)")
-        svc = Service(name="listener", pack="demo-pack", namespace="demo",
-                      command=(sys.executable, "-c", script))
-        with patch.dict(os.environ, {"CLODIA_HOME": str(tmp.name),
-                                     "CLODIA_SERVICE_ISOLATION": "off"}):
-            sup = Supervisor(lambda: [svc], isolation_probe=lambda p: "")
-            self.addCleanup(sup.stop_all)
-            sup.reconcile()
-            path = Path(tmp.name) / "services/demo-pack/listener/tok"
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline and not (path.exists()
-                                                        and path.read_text()):
-                time.sleep(0.02)
-            token = sup.service_token("demo-pack", "listener")
-            self.assertTrue(token and len(token) >= 32)
-            self.assertEqual(path.read_text(), token)
-            self.assertNotIn(token, json.dumps(sup.snapshot()))
-            self.assertNotIn(token, repr(sup._entries))
-            self.assertIsNone(sup.service_token("demo-pack", "other"))
-            sup.stop_all()
-            self.assertIsNone(sup.service_token("demo-pack", "listener"))
-        self.assertEqual(launch.SERVICE_TOKEN_ENV, "CLODIA_SERVICE_TOKEN")
-        self.assertNotEqual(launch.new_service_token(), launch.new_service_token())
 
 
 class _QueueService:
@@ -986,73 +876,6 @@ class AckPerConnectorTests(unittest.TestCase):
         self.assertEqual(room.revoked, ["sms"])
 
 
-class ServiceAddressUniquenessTests(unittest.TestCase):
-    """M4: no two services of the registry share a health address."""
-
-    def _plain(self, pack, cid, target, kind="tcp"):
-        return {"name": pack, "connectors": [{
-            "id": cid, "manifest_version": 1, "namespace": cid.replace("-", ""),
-            "taint": [f"{cid.replace('-', '')}.read"],
-            "services": [{"name": "svc", "command": ["x"],
-                          "health": {"kind": kind, "target": target}}]}]}
-
-    def test_duplicates_across_packs_are_refused(self):
-        for a, b in (("127.0.0.1:9100", "127.0.0.1:9100"),
-                     ("127.0.0.1:9100", "localhost:9100"),
-                     ("127.0.0.1:9100", "http://[::1]:9100/health")):
-            with self.subTest(a=a, b=b):
-                kb = "http" if b.startswith("http") else "tcp"
-                with self.assertRaises(ManifestError) as cm:
-                    build_registry({"pa": self._plain("pa", "ca", a),
-                                    "pb": self._plain("pb", "cb", b, kb)},
-                                   reserved=frozenset())
-                self.assertEqual(set(cm.exception.packs), {"pa", "pb"})
-
-    def test_distinct_addresses_and_command_checks_are_fine(self):
-        reg = build_registry({"pa": self._plain("pa", "ca", "127.0.0.1:9100"),
-                              "pb": self._plain("pb", "cb", "127.0.0.1:9101"),
-                              "pc": self._plain("pc", "cc", "true", "command"),
-                              "pd": self._plain("pd", "cd", "true", "command")},
-                             reserved=frozenset())
-        self.assertEqual(len(reg.services()), 4)
-
-    def test_a_relay_on_another_packs_service_port_is_refused(self):
-        with self.assertRaises(ManifestError):
-            build_registry({"sms-demo-pack": _pack(BASE),
-                            "pa": self._plain("pa", "ca", "127.0.0.1:8731")},
-                           reserved=frozenset())
-
-
-class SupervisorExitClearsEnvTests(unittest.TestCase):
-    """Low: an exited process leaves neither its env nor its token behind."""
-
-    def test_exit_clears_env_and_token(self):
-        import os
-        import sys
-        import tempfile
-        import time
-        from .connectors.manifest import Service
-        from .services.supervisor import Supervisor
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        svc = Service(name="once", pack="demo-pack", namespace="demo",
-                      command=(sys.executable, "-c", "import sys; sys.exit(0)"),
-                      restart="never")
-        with patch.dict(os.environ, {"CLODIA_HOME": str(tmp.name),
-                                     "CLODIA_SERVICE_ISOLATION": "off"}):
-            sup = Supervisor(lambda: [svc], isolation_probe=lambda p: "")
-            self.addCleanup(sup.stop_all)
-            sup.reconcile()
-            entry = next(iter(sup._entries.values()))
-            self.assertIn("CLODIA_SERVICE_TOKEN", entry.env)
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline and entry.proc.poll() is None:
-                time.sleep(0.02)
-            sup.reconcile()
-            self.assertEqual(entry.state, "exited")
-            self.assertIsNone(entry.env)
-            self.assertEqual(entry.token, "")
-            self.assertIsNone(sup.service_token("demo-pack", "once"))
 
 
 # --------------------------------------------------------------------------
@@ -1137,9 +960,7 @@ class PairingTests(unittest.TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(_installed(_pack(self.svc.base)))
         self.running = True
-        stack.enter_context(patch.object(
-            channels_api, "service_token",
-            lambda c, s: self.svc.token if self.running else None))
+        _backend_via(stack, self.svc, lambda: self.running)
         self.admin = True
         stack.enter_context(patch.object(tools_api, "_authorized_owner",
                                          lambda r: self.admin))
@@ -1224,12 +1045,6 @@ class PairingFollowUpTests(PairingTests):
         self.assertEqual(r.status_code, 409)
         self.assertEqual(r.json(), {"state": "open", "me": "+39",
                                     "error": "already paired"})
-
-    def test_a_service_refusing_the_gateway_is_502_not_401(self):
-        with patch.object(channels_api, "service_token", lambda c, s: "stale"):
-            r = self.client.get("/tools/connectors/sms/pairing", headers=_H)
-        self.assertEqual(r.status_code, 502)
-        self.assertEqual(self.svc.refused, 1)
 
     def test_pairing_start_is_audited_without_the_code(self):
         from .audit import control

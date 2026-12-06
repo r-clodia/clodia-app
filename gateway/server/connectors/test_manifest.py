@@ -377,60 +377,15 @@ class RefusalTests(unittest.TestCase):
         self.assertIn("connector 'demo'", msg)
 
 
-class ServicesTests(unittest.TestCase):
-    """The `services:` slot #515 consumes. Shape here, semantics there."""
+class ServicesRemovedTests(unittest.TestCase):
+    """#753: a `services:` block is refused; transports are mounted backends."""
 
-    def _pack(self, service: dict) -> dict:
-        return {"connectors": [{
-            "id": "demo", "manifest_version": 1, "namespace": "demo",
-            "schemes": [{"scheme": "demo", "direction": "egress"}],
-            "services": [service]}]}
-
-    OK = {"name": "listener", "command": ["python", "-m", "listener"],
-          "credentials": ["demo_token"],
-          "health": {"kind": "http", "target": "http://127.0.0.1:8099/health",
-                     "interval_seconds": 15},
-          "restart": {"policy": "always", "backoff_seconds": 10}}
-
-    def test_parse_services_is_the_entry_point_for_the_supervisor(self):
-        services = M.parse_services(self._pack(self.OK), pack="comms-pack",
-                                    reserved=NO_RESERVED)
-        self.assertEqual(len(services), 1)
-        s = services[0]
-        self.assertEqual(s.command, ("python", "-m", "listener"))
-        self.assertEqual(s.credentials, ("demo_token",))
-        self.assertEqual(s.health_kind, "http")
-        self.assertEqual(s.restart, "always")
-        self.assertEqual(s.backoff_seconds, 10)
-
-    def test_state_dir_is_computed_not_written_twice(self):
-        s = M.parse_services(self._pack(self.OK), pack="comms-pack",
-                             reserved=NO_RESERVED)[0]
-        self.assertEqual(s.state_dir, "services/comms-pack/listener")
-
-    def test_defaults_when_the_optional_blocks_are_absent(self):
-        s = M.parse_services(self._pack({"name": "l", "command": ["x"]}),
-                             pack="p", reserved=NO_RESERVED)[0]
-        self.assertEqual(s.restart, "on-failure")
-        self.assertEqual(s.health_kind, "")
-
-    def test_a_command_as_a_string_is_refused(self):
+    def test_a_services_block_is_refused(self):
+        raw = {"id": "comms", "manifest_version": 1, "namespace": "comms",
+               "services": [{"name": "listener", "command": ["python3", "-m", "x"]}]}
         with self.assertRaises(M.ManifestError) as cm:
-            M.parse_services(self._pack({"name": "l", "command": "python -m x"}),
-                             pack="p", reserved=NO_RESERVED)
-        self.assertIn("shell", str(cm.exception))
-
-    def test_an_unknown_restart_policy_is_refused(self):
-        with self.assertRaises(M.ManifestError):
-            M.parse_services(
-                self._pack({"name": "l", "command": ["x"],
-                            "restart": {"policy": "maybe"}}),
-                pack="p", reserved=NO_RESERVED)
-
-    def test_a_pack_without_services_yields_nothing(self):
-        self.assertEqual(
-            M.parse_services({"name": "p"}, pack="p", reserved=NO_RESERVED), [])
-
+            M.parse_connector(raw, pack="comms-pack", reserved=frozenset())
+        self.assertIn("pack services were removed", str(cm.exception))
 
 class DeclarationNotGrantTests(unittest.TestCase):
     def test_loading_a_manifest_touches_no_list(self):

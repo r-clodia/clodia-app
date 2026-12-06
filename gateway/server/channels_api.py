@@ -1,8 +1,10 @@
 """channels_api — the relay transport a pack connector declares (clodia-platform#638).
 
-A pack that brings a chat channel declares a `relay:` block on its connector (`connectors/manifest.Relay`): one of
-its own services, listening on loopback, speaking a three-operation HTTP JSON
-contract. These routes are the agent-server's door to it:
+A pack that brings a chat channel declares a `relay:` block on its connector
+(`connectors/manifest.Relay`): a mounted MCP backend of the same pack whose
+tools `relay_poll`/`relay_send`/`relay_download` are the three operations
+(#641; the loopback-service form was removed with pack services, #753).
+These routes are the agent-server's door to it:
 
     POST /internal/channels/{connector}/poll      {timeout, ack?}      → {messages, cursor?}
     POST /internal/channels/{connector}/send      {chat_id, text, thread_id?}
@@ -11,20 +13,16 @@ contract. These routes are the agent-server's door to it:
 
 Rules, each closing a way the door could be misused:
 
-- **Only a connector the live registry accepted with `relay:`.** The forward
-  goes to `<relay.base><path>` — the base re-checked against the loopback rule
-  at every call, because the manifest is a file on a volume the gateway does
-  not own — and to exactly these three paths. Anything else is 404.
+- **Only a connector the live registry accepted with `relay:`.** The call
+  goes to its own backend (`call_backend`) and to exactly these three tools.
+  Anything else is 404.
 - **Identity is the gateway's to vet.** A polled row survives only if its
   `chat_uri` and its `sender_uri` (when present) parse in one of the
   connector's OWN schemes and match one of that scheme's `forms`. Dropped rows
   are logged. The agent-server builds the room's view of who wrote from those
   two URIs and nothing else.
-- **Supervision is #515's.** A service the supervisor is not running, or that
-  does not answer, is 503 — the relay retries; it never gets another way in.
-- **Or a mounted MCP backend (#641).** With `relay.backend` the same three
-  operations are the backend's tools `relay_poll`/`relay_send`/
-  `relay_download` (`call_backend`); everything else here is identical.
+- **A backend that does not answer is 503** — the relay retries; it never
+  gets another way in.
 
 Authorisation: `internal_auth.authorize`, the
 privileged principal of the agent-server's runner, no on-behalf sessions.
@@ -40,7 +38,7 @@ from starlette.routing import Route
 
 from . import internal_auth
 from .connectors import resolved as _resolved
-from .connectors.manifest import Connector, loopback_base_problem
+from .connectors.manifest import Connector
 
 LOG = logging.getLogger("clodia-tools.channels_api")
 
@@ -101,75 +99,6 @@ def relay_connector(cid: str) -> Connector:
     return connector
 
 
-def service_token(connector: Connector, service: str) -> str | None:
-    """The per-start secret of this connector's service, or None when the
-    supervisor (#515) is not running it right now. None means 503: the
-    gateway never calls a service it cannot authenticate itself to."""
-    try:
-        from . import services as _services
-        return _services.service_token(connector.pack, service)
-    except Exception as e:  # noqa: BLE001 — unknown is not running
-        LOG.warning("channels: supervisor unavailable (%s)", type(e).__name__)
-        return None
-
-
-async def forward(base: str, path: str, body: dict, *, timeout: float,
-                  max_bytes: int, token: str, method: str = "POST") -> dict:
-    """One HTTP JSON call to a pack service on loopback. Never follows a
-    redirect and never reads the environment's proxy settings: the target is
-    the declared loopback base and nothing else.
-
-    `token` is the service's per-start secret (`service_token`), sent as
-    `X-Clodia-Service-Token`: the service refuses whoever does not have it,
-    because every service uid can reach loopback too. Never logged.
-    """
-    problem = loopback_base_problem(base)
-    if problem:
-        # Refused at load already; a manifest on disk may have changed since.
-        raise RelayRefused(f"service base refused: {problem}")
-    if not token:
-        raise RelayUnavailable("service not running (no token)")
-    from .services.launch import SERVICE_TOKEN_HEADER
-    import httpx
-    url = f"{base}{path}"
-    try:
-        async with httpx.AsyncClient(timeout=timeout, trust_env=False,
-                                     follow_redirects=False) as client:
-            kwargs: dict = {"headers": {SERVICE_TOKEN_HEADER: token}}
-            if method != "GET":
-                kwargs["json"] = body
-            async with client.stream(method, url, **kwargs) as resp:
-                status = resp.status_code
-                chunks: list[bytes] = []
-                total = 0
-                # Read with a cap, never the whole answer first: a service
-                # that streams forever must not fill the gateway's memory.
-                async for chunk in resp.aiter_bytes():
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise RelayFailed(f"service answer over {max_bytes} bytes")
-                    chunks.append(chunk)
-    except (httpx.ConnectError, httpx.ConnectTimeout) as e:
-        raise RelayUnavailable(f"service not reachable ({type(e).__name__})") from e
-    except httpx.TimeoutException as e:
-        raise RelayUnavailable(f"service did not answer in time ({type(e).__name__})") from e
-    except httpx.HTTPError as e:
-        raise RelayUnavailable(f"service call failed ({type(e).__name__})") from e
-    if status == 503:
-        raise RelayUnavailable("service unavailable (503)")
-    import json as _json
-    try:
-        data = _json.loads(b"".join(chunks) or b"null")
-    except ValueError as e:
-        if not 200 <= status < 300:
-            raise RelayFailed(f"service answered HTTP {status}", status) from e
-        raise RelayFailed("service answer is not JSON") from e
-    if not 200 <= status < 300:
-        raise RelayFailed(f"service answered HTTP {status}", status,
-                          data if isinstance(data, dict) else None)
-    if not isinstance(data, dict):
-        raise RelayFailed("service answer is not a JSON object")
-    return data
 
 
 #: Seconds added to a backend call's own timeout (#641 review): small, so a
@@ -258,15 +187,10 @@ async def call_backend(connector: Connector, backend: str, tool: str,
 async def _call(connector: Connector, op: str, body: dict, *, timeout: float,
                 max_bytes: int) -> dict:
     relay = connector.relay
-    if relay.backend:
-        return await call_backend(connector, relay.backend, f"relay_{op}", body,
-                                  timeout=timeout, max_bytes=max_bytes)
-    token = service_token(connector, relay.service)
-    if not token:
-        raise RelayUnavailable(
-            f"service '{relay.service}' of pack '{connector.pack}' is not running")
-    return await forward(relay.base, f"/{op}", body, timeout=timeout,
-                         max_bytes=max_bytes, token=token)
+    # A mounted MCP backend of the pack (#641): the only relay transport since
+    # pack services were removed (#753).
+    return await call_backend(connector, relay.backend, f"relay_{op}", body,
+                              timeout=timeout, max_bytes=max_bytes)
 
 
 def uri_ok(connector: Connector, uri: Any) -> bool:

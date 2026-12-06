@@ -146,13 +146,6 @@ class SoggettoTests(_Base):
             problema = isolation.selfcheck(runner=_Runner(returncode=3))
         self.assertIn("CLODIA_AGENT_SANDBOX_UID", problema)
 
-    def test_il_probe_dei_servizi_di_pack_e_lo_stesso(self):
-        """Una sola implementazione: `services.launch` delega a questo modulo.
-        Due copie darebbero due risposte il giorno in cui una viene corretta."""
-        from .services import launch
-        with patch.object(isolation, "denied", return_value="") as finto:
-            launch.isolation_probe((60001, 60201))
-        self.assertEqual(finto.call_args.args[1], (60001, 60201))
 
 
 class ModalitaTests(_Base):

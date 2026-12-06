@@ -385,12 +385,30 @@ def prepare(ident: Identity, instances: tuple[tuple[str, str], ...] = ()) -> Ide
                     home=ident.home, plugins=ident.plugins, groups=tuple(groups))
 
 
+#: Resource limits of a sandboxed backend (moved here with the removal of pack
+#: services, #753). `CLODIA_SERVICE_<NAME>` overrides one; a value that is not
+#: a number is the default, never an error.
+DEFAULT_RLIMITS = {
+    "RLIMIT_CORE": 0,
+    "RLIMIT_NPROC": 256,
+    "RLIMIT_NOFILE": 4096,
+    "RLIMIT_FSIZE": 1024 * 1024 * 1024,
+}
+
+
+def rlimits() -> dict[str, int]:
+    out: dict[str, int] = {}
+    for name, default in DEFAULT_RLIMITS.items():
+        raw = (os.environ.get(f"CLODIA_SERVICE_{name}") or "").strip()
+        out[name] = int(raw) if raw.isdigit() else default
+    return out
+
+
 def wrap(ident: Identity, command: str, args: list[str],
          env: dict[str, str]) -> tuple[str, list[str], dict[str, str]]:
     """`(command, args, env)` that start `command args` under `ident`."""
-    from .services import launch
     spec = {"uid": ident.uid, "gid": ident.gid, "groups": list(ident.groups),
-            "umask": UMASK, "rlimits": launch.rlimits()}
+            "umask": UMASK, "rlimits": rlimits()}
     env = dict(env)
     env["HOME"] = str(ident.home)
     env["TMPDIR"] = str(ident.home / "tmp")

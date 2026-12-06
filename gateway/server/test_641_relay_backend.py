@@ -36,7 +36,6 @@ BAD = {"chat_id": "-1", "chat_uri": "tg:-1", "text": "other scheme"}
 def _backend_doc(*, attachments: bool = True, pairing: bool = True) -> dict:
     """The fixture pack in the backend form: no service, no base."""
     c = _connector("http://127.0.0.1:1", with_relay=False, with_pairing=False)
-    c.pop("services")
     c["relay"] = {"backend": BACKEND, "label": "SMS", "attachments": attachments}
     if pairing:
         c["pairing"] = {"backend": BACKEND}
@@ -141,15 +140,14 @@ class ManifestTests(unittest.TestCase):
             parse_connector(raw, pack=PACK, reserved=frozenset())
         self.assertIn(fragment, str(cm.exception))
 
-    def test_backend_and_service_are_mutually_exclusive(self):
+    def test_a_service_or_base_next_to_the_backend_is_refused(self):
+        """#753: the service form is gone, alone or next to a backend."""
         for key in ("relay", "pairing"):
             for extra in ({"service": "sms-relay"}, {"base": "http://127.0.0.1:1"}):
                 with self.subTest(key=key, extra=extra):
                     raw = _connector("http://127.0.0.1:1")
-                    raw[key] = {**raw[key], "backend": BACKEND, **extra}
-                    if key == "relay":
-                        raw[key].pop("service" if "base" in extra else "base", None)
-                    self._refused(raw, "both")
+                    raw[key] = {**raw[key], **extra}
+                    self._refused(raw, "pack services were removed")
 
     def test_backend_names_follow_the_slug_rules(self):
         for name in ("SMS", "sms_transport", "-sms", "sms-", "a" * 41, "a.b", ""):
@@ -176,10 +174,10 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(row["pairing"])
         self.assertNotIn(BACKEND, json.dumps(row))
 
-    def test_service_form_unchanged(self):
+    def test_the_shared_fixture_is_the_backend_form(self):
         c = parse_connector(_connector("http://127.0.0.1:8731"), pack=PACK,
                             reserved=frozenset())
-        self.assertEqual((c.relay.backend, c.relay.service), ("", "sms-relay"))
+        self.assertEqual((c.relay.backend, c.relay.service), ("sms-relay", ""))
 
 
 # --------------------------------------------------------------------------

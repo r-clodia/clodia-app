@@ -501,13 +501,7 @@ def connectors_snapshot() -> list[dict]:
 async def list_tools(request: Request):
     if not _authorized(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
-    # `services`: i processi lungo-vivi dichiarati dai pack, con stato e ultimo
-    # errore (clodia-platform#515). Stessa rotta dei connettori perché è la
-    # stessa pagina: un connettore che ha bisogno di un processo è rotto quanto
-    # quel processo, e finora non c'era modo di vederlo da fuori.
-    from . import services as _services
-    return JSONResponse({"connectors": connectors_snapshot(),
-                         "services": _services.snapshot()})
+    return JSONResponse({"connectors": connectors_snapshot()})
 
 
 class McpRegisterError(ValueError):
@@ -1401,19 +1395,12 @@ async def connector_pairing(request: Request):
         return JSONResponse({"error": f"connector '{cid}' has no pairing step"},
                             status_code=404)
     start = request.method == "POST"
-    token = ""
-    if pairing.backend:
-        # #641: the pack's own mounted MCP backend, tools pairing_status/start.
-        if _resolved.owned_backend_entry(connector.pack, pairing.backend) is None:
-            return JSONResponse(
-                {"error": f"backend '{pairing.backend}' is not mounted by pack "
-                          f"'{connector.pack}'"}, status_code=503)
-    else:
-        token = _ch.service_token(connector, pairing.service)
-        if not token:
-            return JSONResponse(
-                {"error": f"service '{pairing.service}' of pack '{connector.pack}' "
-                          f"is not running"}, status_code=503)
+    # #641: the pack's own mounted MCP backend, tools pairing_status/start
+    # (the only transport since pack services were removed, #753).
+    if _resolved.owned_backend_entry(connector.pack, pairing.backend) is None:
+        return JSONResponse(
+            {"error": f"backend '{pairing.backend}' is not mounted by pack "
+                      f"'{connector.pack}'"}, status_code=503)
     if start:
         # Starting a pairing adopts a device on the owner's account: recorded,
         # with WHO asked and for which connector — never the code or the QR,
@@ -1423,17 +1410,10 @@ async def connector_pairing(request: Request):
         _control.safe(_control.emit, "connector", "pairing_start", cid,
                       admin=_admin_principal(request), pack=connector.pack)
     try:
-        if pairing.backend:
-            raw = await _ch.call_backend(
-                connector, pairing.backend,
-                "pairing_start" if start else "pairing_status", {},
-                timeout=_PAIRING_TIMEOUT, max_bytes=64 * 1024)
-        else:
-            raw = await _ch.forward(pairing.base,
-                                    pairing.start if start else pairing.status,
-                                    {}, timeout=_PAIRING_TIMEOUT,
-                                    max_bytes=64 * 1024, token=token,
-                                    method="POST" if start else "GET")
+        raw = await _ch.call_backend(
+            connector, pairing.backend,
+            "pairing_start" if start else "pairing_status", {},
+            timeout=_PAIRING_TIMEOUT, max_bytes=64 * 1024)
     except _ch.RelayUnavailable as e:
         LOG.warning("pairing %s: service unavailable (%s)", cid, e)
         return JSONResponse({"error": "pairing service unavailable"}, status_code=503)
