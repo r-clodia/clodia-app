@@ -12,7 +12,8 @@ All data lives under `CLODIA_HOME`: `~/Library/Application Support/Clodia` on ma
 | `gateway/pki/` | `pki_public` | `/datadir/pki` | gateway | gateway, orchestrator |
 | `gateway/{datastores,deleted,migrations,services,mcp-sandbox,audit,backups,components}/` | `legacy(...)` | the same names under `/datadir` | gateway | gateway |
 | `plugins/` | `plugins` | `/datadir/plugins` | gateway (install) | gateway; a pack's backend, read-only |
-| `packs/`, `packs/_runtime/` | `packs`, `packs_runtime` | `/datadir/packs`, `/datadir/runtime` | gateway | gateway |
+| `packs/<pack>/pack.yaml` | `packs` | `/datadir/packs` | orchestrator (install) | orchestrator, gateway |
+| `packs/_env/<pack>/` | `pack_envs` | none: rebuilt from the installed packs at boot (#753); `/datadir/runtime` is not copied | gateway | gateway; that pack's backends |
 | `agents/` | `orch_state` | the orchestrator's directories under `/datadir`: agent-state, jobs, courier, routing, user settings, catalogs, … | orchestrator | orchestrator; the gateway for backup |
 | `seeds/<seed>/`, `seeds/<seed>/memory/` | `seeds` | `/datadir/agents` | orchestrator; a seed's spawns write its memory | orchestrator, that seed's spawns |
 | `spawns/<id>/` | `spawns` | `/datadir/spawns` | orchestrator, spawn, gateway (transfers) | that spawn, orchestrator |

@@ -59,19 +59,21 @@ def _open_stdio_backend(backend: dict) -> dict:
 
 
 class SessionEnvTests(unittest.TestCase):
-    def test_il_server_mcp_del_pack_vede_il_runtime_persistente(self) -> None:
+    def test_il_server_mcp_del_pack_vede_il_suo_ambiente(self) -> None:
+        """#753: the pack's OWN env first on PATH, and no PYTHONPATH at all."""
         env = _open_stdio_backend({
             "name": "image-captions",
             "transport": "stdio",
             "command": "python3",
+            "pack": "business-pack",
             "args": ["/datadir/plugins/business-pack/mcp/image_captions_mcp.py"],
         })
 
         from server.tools import pack_runtime
 
-        self.assertEqual(pack_runtime.runtime_path().split(os.pathsep)[:2],
+        self.assertEqual(pack_runtime.runtime_path("business-pack").split(os.pathsep)[:2],
                          env["PATH"].split(os.pathsep)[:2])
-        self.assertIn("PYTHONPATH", env)
+        self.assertNotIn("PYTHONPATH", env)
 
     def test_l_env_dichiarato_dal_backend_resta_l_ultima_parola(self) -> None:
         env = _open_stdio_backend({

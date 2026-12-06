@@ -77,6 +77,19 @@ class _AuthMiddleware:
             await self.handler(scope, receive, send)
 
 
+def _reconcile_pack_envs() -> None:
+    try:
+        from .tools import pack_runtime
+        out = pack_runtime.reconcile()
+    except Exception as e:  # noqa: BLE001 — best effort, retried next boot
+        LOG.warning("pack envs: not reconciled at boot (%s)", type(e).__name__)
+        return
+    if out["failed"]:
+        LOG.warning("pack envs: build failed for %s (the previous env stays)", out["failed"])
+    if out["built"] or out["removed"]:
+        LOG.info("pack envs: built %s, removed %s", out["built"], out["removed"])
+
+
 @asynccontextmanager
 async def _lifespan(_app):
     # No credential from a query string in the access log (#511); installed
@@ -112,6 +125,9 @@ async def _lifespan(_app):
                          for k, v in out.items() if k != "done"})
     except Exception as e:  # noqa: BLE001
         LOG.warning("mailbox service: migration not done at boot (%s)", type(e).__name__)
+    # Each pack's env (#753): build what changed, drop removed packs' envs.
+    # In the background — a build can take minutes and the boot must not wait.
+    pack_envs = asyncio.create_task(asyncio.to_thread(_reconcile_pack_envs))
     # The data catalog (#590): what exists and is not listed yet. Best effort.
     try:
         from . import data_catalog

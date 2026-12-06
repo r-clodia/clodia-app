@@ -1366,21 +1366,26 @@ _PACKS_TOOLS: list[Tool] = [
          inputSchema={"type": "object", "properties": {
              "name": {"type": "string"}}, "required": ["name"]}),
     Tool(name="packs.install_pip",
-         description=("Installa package pip dichiarati da un pack nel venv persistente "
-                      "$CLODIA_DATA/runtime/venv. Non è shell libera: accetta solo spec "
+         description=("Installa package pip nell'ambiente Python DEL PACK indicato "
+                      "(packs/_env/<pack>/env, clodia-platform#753) e lo ricostruisce "
+                      "con quanto il pack dichiara. Non è shell libera: accetta solo spec "
                       "package/versione validate. Usa solo valori provenienti da "
-                      "`requires.pip` del manifest curated."),
+                      "`requires.pip` del manifest curated. `pack` = il nome del pack "
+                      "installato, `_admin` per un backend montato a mano."),
          inputSchema={"type": "object", "properties": {
+             "pack": {"type": "string"},
              "packages": {"type": "array", "items": {"type": "string"}}},
-             "required": ["packages"]}),
+             "required": ["pack", "packages"]}),
     Tool(name="packs.install_npm",
-         description=("Installa package npm dichiarati da un pack nel prefix persistente "
-                      "$CLODIA_DATA/runtime/npm. Non è shell libera: accetta solo spec "
-                      "package/versione validate. Usa solo valori provenienti da "
-                      "`requires.npm` del manifest curated."),
+         description=("Installa package npm nel prefix Node DEL PACK indicato "
+                      "(packs/_env/<pack>/node, clodia-platform#753). Non è shell libera: "
+                      "accetta solo spec package/versione validate; gli script npm non "
+                      "girano. Usa solo valori provenienti da `requires.npm` del "
+                      "manifest curated."),
          inputSchema={"type": "object", "properties": {
+             "pack": {"type": "string"},
              "packages": {"type": "array", "items": {"type": "string"}}},
-             "required": ["packages"]}),
+             "required": ["pack", "packages"]}),
     # Datastore structures of the packs and their instances (clodia-platform#684).
     Tool(name="packs.datastore_structures",
          description=("Elenca le STRUTTURE di datastore dichiarate dai pack installati "
@@ -1407,10 +1412,12 @@ _PACKS_TOOLS: list[Tool] = [
              "required": ["structure", "name", "tier"]}),
     Tool(name="packs.check_command",
          description=("Verifica che un binario richiesto dal pack sia disponibile nel "
-                      "PATH runtime (venv/bin + npm/bin + PATH di sistema). Usalo per "
-                      "`requires.bin` e `requires.system`."),
+                      "PATH con cui partono i server del pack (il suo env, il suo prefix "
+                      "Node, poi il PATH di sistema). Usalo per `requires.bin` e "
+                      "`requires.system`; `pack` facoltativo (default `_admin`)."),
          inputSchema={"type": "object", "properties": {
-             "command": {"type": "string"}}, "required": ["command"]}),
+             "command": {"type": "string"}, "pack": {"type": "string"}},
+             "required": ["command"]}),
 ]
 
 _PROVIDERS_TOOLS: list[Tool] = [
@@ -2147,7 +2154,7 @@ def runtime_configuration_warnings() -> list[str]:
         warnings.append(
             f"pack '{gap['pack']}': dipendenze pip dichiarate e non installate "
             f"({', '.join(gap['missing'])}) — server MCP interessati: {servers}. "
-            "Reinstallale con packs.install_pip (finiscono nel venv persistente)"
+            "L'ambiente del pack si ricostruisce al boot o con packs.install_pip"
         )
     # The `native|pack` switch is retired (#526): a profile still putting a
     # connector on `native` is obeyed no more, and says so once.
@@ -2420,11 +2427,11 @@ def _dispatch_packs(name: str, a: dict):
     if sub == "drift":
         return ops.packs_drift(a["name"])
     if sub == "install_pip":
-        return pack_runtime.install_pip(a["packages"])
+        return pack_runtime.install_pip(a["pack"], a["packages"])
     if sub == "install_npm":
-        return pack_runtime.install_npm(a["packages"])
+        return pack_runtime.install_npm(a["pack"], a["packages"])
     if sub == "check_command":
-        return pack_runtime.check_command(a["command"])
+        return pack_runtime.check_command(a["command"], a.get("pack") or pack_runtime.ADMIN)
     if sub == "datastore_structures":
         # For an agent: only the instances its clearance covers, and not who
         # created them (review of #485).
@@ -4110,10 +4117,10 @@ def _gate_effect_reason(name: str, arguments: dict) -> str:
                     f"datastore installati.")
         if name == "packs.install_pip":
             pkgs = ", ".join(f"`{p}`" for p in (a.get("packages") or [])) or "(nessuno)"
-            return f"installa nel venv persistente del gateway: {pkgs}."
+            return f"installa nell'ambiente Python del pack `{a.get('pack')}`: {pkgs}."
         if name == "packs.install_npm":
             pkgs = ", ".join(f"`{p}`" for p in (a.get("packages") or [])) or "(nessuno)"
-            return f"installa nel prefix npm persistente del gateway: {pkgs}."
+            return f"installa nel prefix Node del pack `{a.get('pack')}`: {pkgs}."
         if name == "jobs.set_enabled":
             motivo = str(a.get("reason") or "").strip()
             if a.get("enabled"):

@@ -33,25 +33,28 @@ from . import gateway_pdp
 LOG = logging.getLogger("agent-server.pack_ops_logical")
 
 
-def _pip_npm(kind: str, verb: str, packages: list, principal: str, done: list, gaps: list) -> None:
-    for pkg in packages:
-        pkg = str(pkg or "").strip()
-        if not pkg:
-            continue
-        try:
-            status, data = gateway_pdp.gw_tool(verb, {"packages": [pkg]}, principal)
-        except Exception as e:  # noqa: BLE001 — un guasto di rete non è un giudizio
-            gaps.append({"kind": kind, "package": pkg, "detail": f"chiamata fallita: {e}"})
-            continue
-        result = (data or {}).get("result") or {}
-        if status == 200 and result.get("ok"):
-            done.append(f"{kind}:{pkg}")
-        else:
-            detail = result.get("stderr_tail") or (data or {}).get("detail") or (data or {}).get("error") or f"HTTP {status}"
-            gaps.append({"kind": kind, "package": pkg, "detail": str(detail)[:300]})
+def _pip_npm(kind: str, verb: str, pack: str, packages: list, principal: str,
+             done: list, gaps: list) -> None:
+    """All of a pack's packages in ONE call: the gateway rebuilds the pack's
+    own env with them (clodia-platform#753), one resolution, not one per
+    package. A failed build is a gap for each package — none of them landed."""
+    pkgs = [p for p in (str(x or "").strip() for x in packages) if p]
+    if not pkgs:
+        return
+    try:
+        status, data = gateway_pdp.gw_tool(verb, {"pack": pack, "packages": pkgs}, principal)
+    except Exception as e:  # noqa: BLE001 — un guasto di rete non è un giudizio
+        gaps.extend({"kind": kind, "package": p, "detail": f"chiamata fallita: {e}"} for p in pkgs)
+        return
+    result = (data or {}).get("result") or {}
+    if status == 200 and result.get("ok"):
+        done.extend(f"{kind}:{p}" for p in pkgs)
+    else:
+        detail = result.get("stderr_tail") or (data or {}).get("detail") or (data or {}).get("error") or f"HTTP {status}"
+        gaps.extend({"kind": kind, "package": p, "detail": str(detail)[:300]} for p in pkgs)
 
 
-def _bin_checks(commands: list, principal: str, done: list, gaps: list) -> None:
+def _bin_checks(pack: str, commands: list, principal: str, done: list, gaps: list) -> None:
     """Read-only: `check_command` non installa nulla, un binario di sistema non
     si mette da un pacchetto pip/npm. Serve solo a dire se manca."""
     for cmd in commands:
@@ -59,7 +62,8 @@ def _bin_checks(commands: list, principal: str, done: list, gaps: list) -> None:
         if not cmd:
             continue
         try:
-            status, data = gateway_pdp.gw_tool("packs.check_command", {"command": cmd}, principal)
+            status, data = gateway_pdp.gw_tool("packs.check_command", {"command": cmd, "pack": pack},
+                                               principal)
         except Exception as e:  # noqa: BLE001
             gaps.append({"kind": "bin", "command": cmd, "detail": f"chiamata fallita: {e}"})
             continue
@@ -115,9 +119,9 @@ def run_logical_setup(name: str, decls: dict, principal: str) -> dict:
     done: list = []
     gaps: list = []
     req = decls.get("requires") or {}
-    _pip_npm("pip", "packs.install_pip", req.get("pip") or [], principal, done, gaps)
-    _pip_npm("npm", "packs.install_npm", req.get("npm") or [], principal, done, gaps)
-    _bin_checks((req.get("bin") or []) + (req.get("system") or []), principal, done, gaps)
+    _pip_npm("pip", "packs.install_pip", name, req.get("pip") or [], principal, done, gaps)
+    _pip_npm("npm", "packs.install_npm", name, req.get("npm") or [], principal, done, gaps)
+    _bin_checks(name, (req.get("bin") or []) + (req.get("system") or []), principal, done, gaps)
     _rag_collections(decls.get("rag_collections") or [], principal, done, gaps)
     # datastores: no action here on purpose. A structure ships no file: its
     # instances are created explicitly in the gateway (#685), and the update

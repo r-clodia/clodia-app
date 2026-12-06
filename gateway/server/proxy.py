@@ -465,18 +465,13 @@ async def session(b: dict, *, oauth_handlers: tuple | None = None,
     b = _resolve_secrets(b)
     transport = b.get("transport", "stdio")
     if transport == "stdio":
-        # `runtime_env` e non `os.environ`: i backend stdio sono i server MCP dei
-        # pack, e le loro dipendenze stanno nel venv/prefix npm persistenti che
-        # `packs.install_pip`/`install_npm` popolano. Senza questo PATH/PYTHONPATH
-        # erano installate sul volume ma invisibili al processo che doveva
-        # usarle, e il pack funzionava solo finché la stessa libreria era anche
-        # nell'immagine del gateway — che ogni rebuild azzera
-        # (clodia-platform#451). Da #540 la base è costruita da zero
-        # (`mcp_backend_env`): nessun segreto del gateway arriva al processo di
-        # un pack. L'`env` del backend resta l'ultima parola.
-        command, args = b["command"], list(b.get("args", []))
-        # From zero, not the gateway's own environment (#540).
-        env = {**pack_runtime.mcp_backend_env(), **(b.get("env") or {})}
+        # The pack's own env (#753): its venv and Node bins first on PATH, no
+        # PYTHONPATH — nothing of the gateway's interpreter reaches a pack's
+        # server. Built from zero (#540): no gateway secret crosses. The
+        # backend's declared `env` stays the last word.
+        env = {**pack_runtime.backend_env(b), **(b.get("env") or {})}
+        command, args, env = pack_runtime.resolve_stdio(
+            b, b["command"], list(b.get("args", [])), env)
         cwd = None
         # Not root any more (#577): the drop happens in a stub that `exec`s
         # the server, so the gateway's own uid never runs pack code.
