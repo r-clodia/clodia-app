@@ -172,6 +172,7 @@ fn fake(tag: &str, gateway_mode: &str, orch_mode: &str) -> (Fake, Supervisor) {
             })
         },
         app_log: Arc::new(RotatingLog::new(&dir.join("logs").join("app.log"), 1 << 20, 1)),
+        extra_env: vec![],
     };
     (Fake { dir, fatal, swaps }, sup)
 }
@@ -325,6 +326,7 @@ async fn live_native_backends() {
         }),
         restore_swap: Box::new(|| {}),
         app_log: Arc::new(RotatingLog::new(&dir.join("logs").join("app.log"), 1 << 20, 1)),
+        extra_env: vec![],
     };
     let (g, o) = ports();
     let h = sup.start(g, o);

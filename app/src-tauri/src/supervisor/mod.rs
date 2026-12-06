@@ -347,6 +347,9 @@ pub struct Supervisor {
     pub on_fatal: Box<Notify>,
     /// Performs the restore swap (#761) between stop and start.
     pub restore_swap: Box<dyn Fn() + Send + Sync>,
+    /// Added to every child's environment: the /tools token, the web UI's
+    /// origin, the build info (#751).
+    pub extra_env: Vec<(String, String)>,
     pub app_log: Arc<RotatingLog>,
 }
 
@@ -375,7 +378,8 @@ impl Supervisor {
     }
 
     fn spawn(&self, slot: &mut Slot, launch: &Launch) -> Result<(), String> {
-        let spec = (self.specs)(slot.which, launch);
+        let mut spec = (self.specs)(slot.which, launch);
+        spec.env.extend(self.extra_env.iter().cloned());
         let mut cmd = Command::new(&spec.program);
         cmd.args(&spec.args)
             .current_dir(&spec.cwd)
