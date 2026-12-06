@@ -185,6 +185,8 @@ main() {
     -e gateway/.venv -e orchestrator/.venv
   local version
   version="$(tr -d '[:space:]' < "$SRC/VERSION")"
+  # What /health reports (#751): version, commit, build time.
+  python3 "$SRC/scripts/write-build-info.py" >/dev/null
   echo "source: $REF ($(git -C "$SRC" rev-parse --short HEAD)), version $version"
 
   # 3. build

@@ -41,7 +41,12 @@ fn show_problem(message: String) {
 }
 
 /// Start the native backends (#749), or explain what is missing.
-fn start_native(config: &AppConfig, data_dir: &std::path::Path) -> Result<supervisor::Handle, String> {
+fn start_native(
+    config: &AppConfig,
+    data_dir: &std::path::Path,
+    frontdoor_port: u16,
+    tools_token: &str,
+) -> Result<supervisor::Handle, String> {
     let source = config.native_source();
     for component in ["gateway", "orchestrator"] {
         let py = supervisor::python_for(&source, component, config.native_python().as_deref());
@@ -69,6 +74,14 @@ fn start_native(config: &AppConfig, data_dir: &std::path::Path) -> Result<superv
         timing: supervisor::Timing::default(),
         on_fatal: Box::new(show_problem),
         // The swap itself arrives with the native restore (#761).
+        extra_env: vec![
+            // The gateway's /tools API trusts this token; only the front door
+            // holds it, new at every launch (#751).
+            ("CLODIA_TOOLS_UI_TOKEN".into(), tools_token.to_string()),
+            // The OAuth callback's origin: the window's own (#751).
+            ("CLODIA_WEBUI_URL".into(), format!("http://127.0.0.1:{frontdoor_port}")),
+            ("CLODIA_BUILD_INFO".into(), config.native_source().join("build-info.json").to_string_lossy().into_owned()),
+        ],
         restore_swap: Box::new(move || {
             swap_log.line(&format!("restore swap requested ({}): not implemented before #761", pending.display()));
         }),
@@ -89,7 +102,7 @@ fn prepare(data_dir: &std::path::Path) -> Start {
     if let Some(msg) = config.mode_problem().or_else(|| config.same_machine_conflict()) {
         return Start::Problem(msg);
     }
-    let tools_token = match config.tools_ui_token() {
+    let mut tools_token = match config.tools_ui_token() {
         Ok(t) => t,
         Err(e) => return Start::Problem(format!("The tools UI token cannot be read.\n\n{e}")),
     };
@@ -106,7 +119,9 @@ fn prepare(data_dir: &std::path::Path) -> Start {
     let log = Arc::new(logging::RotatingLog::frontdoor(data_dir));
     let mut backends = None;
     let (orchestrator, gateway) = if config.is_native() {
-        match start_native(&config, data_dir) {
+        let token = supervisor::new_secret();
+        tools_token = Some(token.clone());
+        match start_native(&config, data_dir, port, &token) {
             Ok(h) => {
                 let urls = (h.orchestrator.clone(), h.gateway.clone());
                 backends = Some(h);
@@ -143,16 +158,22 @@ fn prepare(data_dir: &std::path::Path) -> Start {
     if listener.set_nonblocking(true).is_err() {
         return Start::Problem("The front door socket cannot be configured.".into());
     }
-    tauri::async_runtime::spawn(async move {
-        match tokio::net::TcpListener::from_std(listener) {
-            Ok(l) => {
-                if let Err(e) = fd.serve(l).await {
-                    log.line(&format!("front door stopped: {e}"));
+    // `localhost` may resolve to ::1: the same front door on the IPv6
+    // loopback too, best effort (#751).
+    let v6 = std::net::TcpListener::bind(("::1", port)).ok().filter(|l| l.set_nonblocking(true).is_ok());
+    for l in std::iter::once(listener).chain(v6) {
+        let (fd, log) = (fd.clone(), log.clone());
+        tauri::async_runtime::spawn(async move {
+            match tokio::net::TcpListener::from_std(l) {
+                Ok(l) => {
+                    if let Err(e) = fd.serve(l).await {
+                        log.line(&format!("front door stopped: {e}"));
+                    }
                 }
+                Err(e) => log.line(&format!("front door socket: {e}")),
             }
-            Err(e) => log.line(&format!("front door socket: {e}")),
-        }
-    });
+        });
+    }
     Start::FrontDoor { port, secret, backends }
 }
 

@@ -3,6 +3,19 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.17.0 · 2026-12-06
+
+- **The front door and the backends, wired for the native app: part 2 of clodia-platform#751, which closes it.**
+  - **`/health` from the build.** It shows the version and commit from `build-info.json` (written by `scripts/write-build-info.py`, which the installer runs; the app passes `CLODIA_BUILD_INFO`), with no `git` call. Without the file it says "dev".
+  - **Routing.**
+    - `/clodia/delegations*` goes to the gateway, which serves it: the delegations page lists again.
+    - `/internal/*` and `/app/*` are never served from the front door.
+    - The front door also listens on `[::1]`, so `localhost` works either way.
+  - **`/tools` token.** In native mode it is new at every launch: the app generates it, the gateway trusts it, and only the front door holds it.
+  - **OAuth.** The return lands on the window's own origin (`CLODIA_WEBUI_URL`). A test keeps `tauri://` origins refused.
+  - **clodia-cli.** Its routes are pinned by a test of the front door table.
+  - **Not included:** opening the window without the login screen. A person's session token is signed with their own key, so the "owner token" planned in #751 would widen the trust model; it is #799.
+
 ## 0.16.0 · 2026-12-06
 
 - **The gateway's internal routes leave the public port: part 1 of clodia-platform#751.**

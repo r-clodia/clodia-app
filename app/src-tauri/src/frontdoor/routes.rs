@@ -28,12 +28,20 @@ pub enum Target {
 /// as vite's proxy keys: `/api` also matches `/apifoo`.
 const ORCHESTRATOR_PREFIXES: &[&str] = &["/api", "/daemons", "/health", "/profile", "/auth"];
 
-/// `Host` must be this front door: `127.0.0.1:<port>` or `localhost:<port>`.
+/// `Host` must be this front door: `127.0.0.1:<port>`, `localhost:<port>`
+/// or `[::1]:<port>` (the IPv6 loopback listener, #751).
 pub fn host_allowed(host: Option<&str>, port: u16) -> bool {
     match host {
-        Some(h) => h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}"),
+        Some(h) => h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}")
+            || h == format!("[::1]:{port}"),
         None => false,
     }
+}
+
+/// Paths that exist only between the app and its backends (#749, #751):
+/// never served from the front door, whatever the backend would answer.
+fn private_backend_path(path: &str) -> bool {
+    ["/internal", "/app"].iter().any(|p| path == *p || path.starts_with(&format!("{p}/")))
 }
 
 /// `/(download|file)(\?|$)` on the path-and-query, as in `vite.config.ts`.
@@ -102,6 +110,14 @@ pub fn classify(
         return Target::Gateway { path: path.into() };
     }
     if path == "/proxy/token" {
+        return Target::Gateway { path: path.into() };
+    }
+    if private_backend_path(path) {
+        return Target::NotFound;
+    }
+    // The gateway serves the delegations (#751): before `^/clodia/`, which
+    // would send them to the orchestrator, where they do not exist.
+    if path == "/clodia/delegations" || path.starts_with("/clodia/delegations/") {
         return Target::Gateway { path: path.into() };
     }
     let pq = match query {
@@ -178,6 +194,14 @@ mod tests {
             ("GET", "/", None, HTML, Spa),
             ("GET", "/unknown/api", None, JSON, Orchestrator),
             ("POST", "/whatever", None, HTML, Orchestrator),
+            // #751
+            ("GET", "/clodia/delegations", None, JSON, Gateway { path: "/clodia/delegations".into() }),
+            ("POST", "/clodia/delegations/revoke", None, JSON, Gateway { path: "/clodia/delegations/revoke".into() }),
+            ("POST", "/internal/mint", None, JSON, NotFound),
+            ("GET", "/internal", None, JSON, NotFound),
+            ("GET", "/app/inflight", None, JSON, NotFound),
+            ("POST", "/app/wake", None, JSON, NotFound),
+            ("GET", "/apps/x", None, HTML, Spa),
         ];
         for (m, p, q, a, want) in rows {
             assert_eq!(&c(m, p, *q, a), want, "{m} {p} {q:?} {a}");
@@ -189,6 +213,7 @@ mod tests {
         assert_eq!(classify("GET", "/__clodia/launch", None, HTML, false, &files), Target::Misdirected);
         assert!(host_allowed(Some("127.0.0.1:7842"), 7842));
         assert!(host_allowed(Some("localhost:7842"), 7842));
+        assert!(host_allowed(Some("[::1]:7842"), 7842));
         assert!(!host_allowed(Some("evil.example"), 7842));
         assert!(!host_allowed(Some("127.0.0.1:7843"), 7842));
         assert!(!host_allowed(None, 7842));
@@ -203,6 +228,16 @@ mod tests {
         assert!(!html_bypass("GET", "/x/download", "text/html"));
         assert!(html_bypass("GET", "/x/downloads", "text/html"));
         assert!(html_bypass("GET", "/x/file/y", "text/html"));
+    }
+
+    /// clodia-cli's calls (#751): unchanged paths, all to the orchestrator.
+    #[test]
+    fn clodia_cli_routes_are_unchanged() {
+        for (m, p) in [("POST", "/clodia/whoami"), ("GET", "/api/agents"), ("GET", "/topics"),
+                       ("POST", "/clodia/dms"), ("GET", "/clodia/channels/SEAL-1/x/messages"),
+                       ("POST", "/clodia/channels/SEAL-1/x/post"), ("POST", "/clodia/packs/base-pack/update")] {
+            assert_eq!(c(m, p, None, JSON), Target::Orchestrator, "{m} {p}");
+        }
     }
 
     #[test]
