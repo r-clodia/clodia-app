@@ -4,6 +4,7 @@
 #   clodia-app update [--ref <tag|branch|sha>]
 #   clodia-app version
 #   clodia-app uninstall [--purge]
+#   clodia-app migrate import|verify|compare …   (a compose export, clodia-platform#758)
 #
 # `clodia` is clodia-cli's command; this one manages the app itself.
 set -euo pipefail
@@ -82,6 +83,16 @@ cmd_version() {
   fi
 }
 
+cmd_migrate() {
+  # The gateway's own CLI, on the data directory, with the app closed.
+  local py="$SRC/gateway/.venv/bin/python"
+  [ -x "$py" ] || die "no gateway environment in $SRC/gateway/.venv; run install.sh --native first"
+  if [ "${1:-}" = import ] && pgrep -f "Clodia.app/Contents/MacOS" >/dev/null 2>&1; then
+    die "Clodia is running: quit it first (the import writes its data directory)"
+  fi
+  CLODIA_HOME="$DATA" CLODIA_BUNDLE_ROOT="$SRC" exec "$py" "$SRC/gateway/cli.py" migrate "$@"
+}
+
 cmd_uninstall() {
   local purge=0
   [ "${1:-}" = "--purge" ] && purge=1
@@ -112,5 +123,6 @@ case "${1:-}" in
   update) shift; cmd_update "$@" ;;
   version) shift; cmd_version ;;
   uninstall) shift; cmd_uninstall "$@" ;;
-  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  migrate) shift; cmd_migrate "$@" ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

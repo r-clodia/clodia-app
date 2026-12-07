@@ -29,6 +29,15 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(any("b.py:2" in h for h in found))
         self.assertTrue(any("b.py:3" in h for h in found))
 
+    def test_only_the_migration_is_exempt(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for rel in ("gateway/server/migrate/mapping.py", "gateway/server/other.py"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text('X = "/datadir/plugins"\n')
+            found = G.hits(root)
+        self.assertEqual([h.split(":")[0] for h in found], ["gateway/server/other.py"])
+
     def test_the_repository_is_clean(self):
         self.assertEqual(G.hits(), [])
 
