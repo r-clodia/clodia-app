@@ -52,6 +52,8 @@ class NoContainerDefaultTests(unittest.TestCase):
         for src in sorted((_REPO / "server").rglob("*.py")):
             if src.name.startswith("test_") or src.name.startswith("_test"):
                 continue
+            if src.relative_to(_REPO).as_posix().startswith("server/migrate/"):
+                continue            # maps the old stack's paths on purpose (#758)
             for n, line in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
                 code = line.split("#", 1)[0]
                 if pattern.search(code):

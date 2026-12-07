@@ -3,6 +3,32 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.23.0 · 2026-12-07
+
+- **The migration tools: part 1 of clodia-platform#758.** The procedure for terra is in `docs/migrate-terra.md`.
+  - **`packaging/migrate/export-compose.sh`.** It exports a compose instance into one bundle.
+    - **Refusals:** it refuses while `agent-server` or `clodia-tools` runs, and refuses an empty `/datadir`.
+    - **Parts:** the volumes and binds that the two services mount under `/datadir`, `/gateway-state` and `/shared`, read from `docker compose config`. This is terra's real layout, nested volumes included. Each is read through a throwaway container, read-only, with no network.
+    - **RAG:** the rows come from rag-search's `export_collection`.
+    - **Manifest:** per-part counts, cross-checked against the tars, and the sha256 of each part. The survey records the last chat activity, the topics, the seeds and the RAG rows.
+  - **`cli.py migrate import|verify|compare`, also available as `clodia-app migrate …`.**
+    - **`import`:**
+      - it checks the bundle first;
+      - it refuses a data directory that already holds data;
+      - it maps each container path through `paths.legacy()`; a nested volume shadows its parent;
+      - it leaves out the shared runtime, the sandbox homes, services, DB snapshots, spawn scratch, expired transfer envelopes and the old rag-search token;
+      - it writes 0600 files in 0700 directories, and never overwrites files in `~/ClodiaShared`;
+      - it turns built-in RAG on and runs `rag import-jsonl` on the bundle's rows;
+      - it warns about backends that still point at a container of the stack;
+      - it refuses member names that would leave the data directory.
+    - **Options:**
+      - `--dry-run` imports into a temporary directory and runs verify;
+      - `--topics-only` (decision rule 8) imports only new topics, without minutes or credentials.
+    - **`verify`** checks every mapped file and its size, the set of topics, and the RAG counts per collection.
+    - **`compare`** applies decision rule 8.
+  - **Guards.** The container-path guards exempt `gateway/server/migrate/`, the one place that maps those paths on purpose.
+  - **Still to do:** the dry run on terra's real data, the switch, and the seven-day rollback window.
+
 ## 0.22.0 · 2026-12-06
 
 - **Built-in RAG, part 2 of clodia-platform#769, which closes it.**

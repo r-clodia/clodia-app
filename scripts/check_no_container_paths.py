@@ -17,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCOPES = ("gateway/server", "orchestrator/server", "gateway/cli.py", "orchestrator/cli.py")
+#: The one place that reads the old stack's paths on purpose: the migration
+#: maps each container path of an export to the native layout (#758).
+EXEMPT = ("gateway/server/migrate/",)
 PATTERN = re.compile(
     r"""["'](?:/datadir(?:/[^"']*)?|/gateway-state(?:/[^"']*)?|/shared|/clodia|"""
     r"""/clodia/(?:secrets|docker|logs|boot|server)(?:/[^"']*)?|/platform-src(?:/[^"']*)?|"""
@@ -29,6 +32,8 @@ def files(root: Path = ROOT):
         cands = [p] if p.is_file() else sorted(p.rglob("*.py"))
         for f in cands:
             if f.name.startswith("test_") or f.name.startswith("_test"):
+                continue
+            if f.relative_to(root).as_posix().startswith(EXEMPT):
                 continue
             yield f
 
