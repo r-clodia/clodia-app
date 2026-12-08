@@ -643,9 +643,33 @@ def _message_key(msg: dict) -> tuple:
     )
 
 
-def _new_ai_messages(before: list[dict], after: list[dict], author: str) -> list[dict]:
+def _ts_at_or_after(msg: dict, since: datetime | None) -> bool:
+    """Was `msg` written at or after `since`? A message without a readable
+    timestamp is kept: the key comparison still applies to it."""
+    if since is None:
+        return True
+    raw = (msg or {}).get("ts")
+    if not raw:
+        return True
+    try:
+        ts = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts >= since
+
+
+def _new_ai_messages(before: list[dict], after: list[dict], author: str,
+                     since: datetime | None = None) -> list[dict]:
     # Confronto per SEED (strip dell'ordinale #N): un'istanza multi-spawn posta
     # via tool gateway con l'identità del seed, la risposta finale con la label.
+    #
+    # `since` = the start of the turn (terra, 8 Dec 2026). When the listing
+    # BEFORE the turn failed, `before` was empty and every message of the seed
+    # in the last 500 looked new: their `@` were served again, and four agents
+    # woke on orders closed five days earlier. A message older than the turn
+    # was not posted by it, whatever the key comparison says.
     seed = _seed_name(author)
     seen = {_message_key(m or {}) for m in before}
     return [
@@ -653,7 +677,31 @@ def _new_ai_messages(before: list[dict], after: list[dict], author: str) -> list
         if _seed_name((m or {}).get("author")) == seed
         and (m or {}).get("kind") == "ai"
         and _message_key(m or {}) not in seen
+        and _ts_at_or_after(m, since)
     ]
+
+
+#: The post-turn reading of the channel (terra, 8 Dec 2026): 5 s and one try
+#: failed under load, the failure was a DEBUG line, and an empty list meant
+#: «nothing posted» — the final reply was posted a second time and the `@` of
+#: the turn's own posts were never served.
+_TURN_LIST_TIMEOUT = 20
+_TURN_LIST_TRIES = 3
+
+
+async def _list_for_turn(tier: str, name: str, what: str) -> list[dict] | None:
+    """The last 500 messages, retried; None when the gateway never answered."""
+    last: Exception | None = None
+    for attempt in range(_TURN_LIST_TRIES):
+        try:
+            return await topics_client.async_list_messages(
+                tier, name, limit=500, timeout=_TURN_LIST_TIMEOUT)
+        except Exception as e:  # noqa: BLE001
+            last = e
+            await asyncio.sleep(0.5 * (attempt + 1))
+    LOG.warning("lettura messaggi %s %s/%s fallita dopo %d tentativi: %s",
+                what, tier, name, _TURN_LIST_TRIES, last)
+    return None
 
 
 def _topic_title(tier: str, name: str) -> str | None:
@@ -743,10 +791,8 @@ async def _run_and_post_response(tier: str, name: str, responder: str, chat, pro
     # comincia, quindi comincia lui.
     await _typing(tier, name, responder, "start")
 
-    try:
-        before_messages = await topics_client.async_list_messages(tier, name, limit=500)
-    except Exception:  # noqa: BLE001
-        before_messages = []
+    turn_started = datetime.now(timezone.utc)
+    before_messages = await _list_for_turn(tier, name, "pre-turno") or []
     turn_timing.mark(timing, "history_fetch")
 
     # Una bolla per blocco (#243): il post non aspetta la fine del turno. Il
@@ -869,15 +915,10 @@ async def _run_and_post_response(tier: str, name: str, responder: str, chat, pro
             pass
 
     posted_during_turn: list[dict] = []
-    try:
-        posted_during_turn = _new_ai_messages(
-            before_messages,
-            await topics_client.async_list_messages(tier, name, limit=500),
-            responder,
-        )
-    except Exception as e:  # noqa: BLE001
-        LOG.debug("lettura messaggi post-turno %s/%s da %s fallita: %s",
-                  tier, name, responder, e)
+    after_messages = await _list_for_turn(tier, name, "post-turno")
+    if after_messages is not None:
+        posted_during_turn = _new_ai_messages(before_messages, after_messages, responder,
+                                              since=turn_started)
 
     if posted_during_turn:
         # Due sorgenti finiscono qui, e la differenza conta per chi legge il log:
