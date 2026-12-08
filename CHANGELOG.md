@@ -3,6 +3,15 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.23.1 · 2026-12-08
+
+- **The channel read around a turn: the fix of 0.8.9, on main.** It was seen on terra on 8 December.
+  - **Failed read before the turn:** agents woke on orders closed days earlier.
+  - **Failed read after the turn:** Clodia's orders started nobody, and replies were posted twice.
+  - **Fix:**
+    - a message older than the start of the turn is never taken as posted by it;
+    - both reads retry 3 times with a 20 s timeout, and a failure is a WARNING.
+
 ## 0.23.0 · 2026-12-07
 
 - **The migration tools: part 1 of clodia-platform#758.** The procedure for terra is in `docs/migrate-terra.md`.

@@ -329,10 +329,12 @@ def save_agents_md(tier: str, name: str, text: str,
     return r.json()
 
 
-def list_messages(tier: str, name: str, limit: int = 200) -> list[dict]:
+def list_messages(tier: str, name: str, limit: int = 200,
+                  timeout: float | None = None) -> list[dict]:
     url = f"{_base()}/{tier}/{name}/messages"
     try:
-        r = _gw_http.get(url, headers=_headers(), params={"limit": limit}, timeout=_HTTP_TIMEOUT)
+        r = _gw_http.get(url, headers=_headers(), params={"limit": limit},
+                         timeout=timeout or _HTTP_TIMEOUT)
     except requests.RequestException as e:
         raise TopicsClientError(f"gateway messages irraggiungibile: {e}") from e
     if r.status_code == 404:
