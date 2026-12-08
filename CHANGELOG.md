@@ -3,6 +3,17 @@
 One version for the whole app, in `VERSION`. Every merge to `main` that bumps it creates the tag
 `v<VERSION>` and a GitHub Release with the matching section below.
 
+## 0.8.9 · 2026-12-08
+
+- **Hotfix for terra (branch `release/0.8.x`): agents waking on old orders, Clodia's orders not starting anyone, replies posted twice.**
+  - **Cause.** The agent-server reads the channel before and after each turn, with 5 s and one try, and a failure was a DEBUG line.
+    - When the read before the turn failed, every recent message of the agent counted as new, so orders closed days earlier were served again.
+    - When the read after the turn failed, nothing seemed posted. The final reply was posted a second time, and the `@` in the turn's own posts woke nobody.
+  - **Fix.**
+    - A message older than the start of the turn is never taken as posted by it.
+    - Both reads retry 3 times with a 20 s timeout, and a failure is logged as a WARNING.
+  - **Includes** the 0.8.8 deadlock fix.
+
 ## 0.8.8 · 2026-12-05
 
 - **Hotfix for terra (branch `release/0.8.x`): the gateway ↔ agent-server deadlock** (clodia-platform#798, fixed on main in 0.12.1).
