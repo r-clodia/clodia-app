@@ -20,7 +20,7 @@ jobs:
       uv: ${{ steps.read.outputs.uv }}
       rust: ${{ steps.read.outputs.rust }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: read
         run: |
           python3 -c 'import tomllib; v = tomllib.load(open("versions.toml", "rb")); print(*(f"{k}={v[k][field]}" for k, field in (("python", "version"), ("node", "version"), ("uv", "version"), ("rust", "toolchain"))), sep="\n")' >> "$GITHUB_OUTPUT"
@@ -55,8 +55,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ needs.versions.outputs.uv }}
       # On Linux, test_577 runs the real uid sandbox through sudo: the sandbox
@@ -99,8 +99,8 @@ jobs:
         working-directory: web
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ needs.versions.outputs.node }}
           cache: npm
@@ -128,8 +128,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ needs.versions.outputs.node }}
           cache: npm
@@ -160,7 +160,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: shellcheck
         run: brew install shellcheck && shellcheck -x packaging/macos/install.sh packaging/macos/clodia-app packaging/macos/test_install.sh packaging/terra/switch.sh packaging/terra/entrypoint.sh packaging/terra/test_switch.sh
       - name: installer tests
@@ -173,10 +173,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ needs.versions.outputs.node }}
       # End to end, as a person would run it (clodia-platform#756). Same-machine
@@ -212,8 +212,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ needs.versions.outputs.python }}
       - name: Pillow
@@ -229,8 +229,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ needs.versions.outputs.python }}
       - name: Check dependency declarations
@@ -243,7 +243,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # VERSION above the base branch NOW, and not already declared by another
       # open PR towards the same base (clodia-platform#355, #415).
       - name: VERSION bumped and not claimed by another open PR
